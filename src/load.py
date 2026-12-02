@@ -24,6 +24,16 @@ RAW_TABLES: dict[str, Path] = {
     "asa_players": config.RAW_ASA_DIR / "players.parquet",
     "fbref_schedule": config.RAW_FBREF_DIR / "schedule.parquet",
     "fbref_lineups": config.RAW_FBREF_DIR / "lineups.parquet",
+    # Hand-curated decisions (data/manual/) are loaded into raw too: to the warehouse they
+    # are just another input, and staging/marts apply them.
+    "manual_position_groups": config.MANUAL_DIR / "position_groups.csv",
+    "manual_player_id_overrides": config.MANUAL_DIR / "player_id_overrides.csv",
+}
+
+# File extension -> DuckDB reader. header=true: the first CSV line holds column names.
+READERS: dict[str, str] = {
+    ".parquet": "read_parquet(?)",
+    ".csv": "read_csv(?, header=true)",
 }
 
 
@@ -40,9 +50,13 @@ def create_schemas(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def load_table(con: duckdb.DuckDBPyConnection, table: str, path: Path) -> int:
-    """Replace raw.<table> with the contents of the Parquet file; return its row count."""
+    """Replace raw.<table> with the contents of a Parquet or CSV file; return its row count."""
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing. Run the ingest scripts first.")
+    # Fail loudly on an unknown file type rather than guessing how to read it.
+    reader = READERS.get(path.suffix.lower())
+    if reader is None:
+        raise ValueError(f"No reader for {path.suffix!r} files: {path}")
     # SQL parameters (?) can stand in for VALUES, like the file path, but not for
     # names of tables or columns. So the table name has to go into the SQL text.
     # That is safe here only because it comes from the fixed RAW_TABLES dict; the
@@ -50,7 +64,7 @@ def load_table(con: duckdb.DuckDBPyConnection, table: str, path: Path) -> int:
     if not table.isidentifier():
         raise ValueError(f"Unsafe table name: {table!r}")
     con.execute(
-        f"CREATE OR REPLACE TABLE raw.{table} AS SELECT * FROM read_parquet(?)",
+        f"CREATE OR REPLACE TABLE raw.{table} AS SELECT * FROM {reader}",
         [str(path)],
     )
     return con.execute(f"SELECT count(*) FROM raw.{table}").fetchone()[0]
@@ -61,6 +75,7 @@ def run_sql_dir(con: duckdb.DuckDBPyConnection, directory: Path) -> None:
     for sql_file in sorted(directory.glob("*.sql")):
         con.execute(sql_file.read_text(encoding="utf-8"))
         print(f"ran {sql_file.relative_to(config.PROJECT_ROOT)}")
+
 
 def main() -> None:
     # "with" closes the connection at the end, even after an error. An open

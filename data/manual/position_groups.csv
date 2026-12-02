@@ -1,0 +1,13 @@
+fbref_position,position_group,position_group_fine,reason
+GK,GK,GK,goalkeeper
+CB,DEF,CB,centre-back
+LB,DEF,FB,full-back: LB and RB pooled because full-backs often switch sides
+RB,DEF,FB,full-back: LB and RB pooled because full-backs often switch sides
+DF,DEF,DF,broad code FBref gives substitutes: defender but CB vs FB unknown
+DM,MID,DM-CM,defensive midfielder: pooled with CM because both are central and CM is rare (8 starts)
+CM,MID,DM-CM,central midfielder: pooled with DM because CM alone has only 8 starts
+MF,MID,MF,broad code FBref gives substitutes: midfielder but role unknown
+AM,MID,AM-wide,attacking midfielder: MID in the 4-group split because FBref lists it as a midfield role
+LM,MID,AM-wide,wide midfielder: grouped with AM as attacking midfield (only 4 starts)
+RM,MID,AM-wide,wide midfielder: grouped with AM as attacking midfield (only 4 starts)
+FW,FWD,ST,forward: FBref's code for starting strikers and also its broad code for forward subs
