@@ -1,0 +1,20 @@
+# Regenerable data: rebuilt by the ingest and load scripts
+data/raw/
+*.duckdb
+*.duckdb.wal
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Editor and local settings
+.vscode/
+.claude/
+.env
+
+# soccerdata: keep config/ in git, ignore downloaded pages and logs
+soccerdata/data/
+soccerdata/logs/

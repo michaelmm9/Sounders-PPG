@@ -1,0 +1,235 @@
+# Sounders PPG: Points Per Game With vs. Without Each Player
+ 
+## Project goal
+ 
+Find out which Seattle Sounders players matter most to results by comparing the team's
+points per game (PPG) in MLS matches each player played against matches he missed.
+ 
+For every player, compute two metrics:
+ 
+1. **On/off difference:** team PPG with him minus team PPG without him (only matches
+   he was on the roster for).
+2. **PPG above replacement:** team PPG with him minus the PPG of replacement-level
+   players at his position (see "Metric definitions").
+This is a portfolio-style data science project, so the pipeline (warehouse, SQL
+models, tests, analysis, write-up) matters as much as the final numbers.
+ 
+## Scope (decided)
+ 
+- **Team:** Seattle Sounders FC
+- **Season:** 2026 MLS regular season (34 matches, ended Nov 7, 2026). If the data
+  source has not fully processed 2026, fall back to 2025 and note it in the README.
+- **Competitions:** MLS regular season only. No playoffs, Leagues Cup, CCC or US Open Cup.
+- **Absence reasons:** out of scope. A player either played or did not.
+## Tech stack
+ 
+- Python 3.11+, managed with a virtual environment (`.venv`) and `requirements.txt`
+- **DuckDB** as the local warehouse (`data/warehouse.duckdb`)
+- **pandas** for analysis, **matplotlib** for plots
+- **itscalledsoccer** (American Soccer Analysis API client): primary data source
+- **soccerdata**: FBref match logs (starts and per-match position) and lineup sources
+- **pytest** for data tests
+- Optional stretch: **dbt-duckdb** for the SQL transformation layer
+## Repository layout
+ 
+```
+sounders-ppg/
+├── CLAUDE.md
+├── README.md                # project write-up, findings, caveats
+├── requirements.txt
+├── config.py                # season, team name, thresholds, paths
+├── data/
+│   ├── raw/                 # untouched API/scrape output (Parquet), gitignored
+│   ├── manual/              # hand-curated CSVs (roster stints, ID mapping fixes)
+│   └── warehouse.duckdb     # gitignored
+├── src/
+│   ├── ingest/
+│   │   ├── asa.py           # pull games, players, player-game minutes from ASA
+│   │   └── fbref.py         # pull match logs (start, position) via soccerdata
+│   ├── load.py              # load raw Parquet into DuckDB raw schema
+│   └── sql/
+│       ├── staging/         # stg_* views: clean, rename, type-cast
+│       └── marts/           # dim_player, dim_match, fact_appearance, player_roster_stint
+├── analysis/
+│   ├── metrics.py           # on/off and above-replacement calculations
+│   ├── uncertainty.py       # bootstrap over matches
+│   └── notebooks/           # exploration and final figures
+├── tests/
+│   └── test_data_quality.py
+└── outputs/
+    ├── figures/
+    └── tables/
+```
+ 
+## Warehouse schema
+ 
+Three layers in DuckDB: `raw` → `staging` → `marts`.
+ 
+**`marts.dim_player`:** player_id (ASA ID), player_name, primary_position, fbref_id
+ 
+**`marts.dim_match`:** match_id, match_date, matchday, home_away, opponent,
+goals_for, goals_against, result (W/D/L), team_points (3/1/0)
+ 
+**`marts.fact_appearance`:** one row per player per match he appeared in:
+player_id, match_id, started (bool), minutes, position_played
+ 
+**`marts.player_roster_stint`:** player_id, start_date, end_date (NULL = through season end)
+ 
+"Did not play" rows are **never stored**. Derive them by crossing roster stints with
+matches and left-joining appearances.
+ 
+## Metric definitions
+ 
+- **Eligible matches** for a player = MLS matches whose date falls inside his roster
+  stint. Matches before he signed or after he left are excluded from both sides.
+- **Played (primary definition):** started the match.
+  **Sensitivity checks:** any minutes > 0; minutes >= 45.
+- **On/off difference** = mean(team_points | played) − mean(team_points | eligible and not played)
+- **Replacement level:** for each position, "regulars" are the top N players by minutes
+  (defaults: GK 1, DEF 4, MID 4, FWD 2; set in `config.py`). Everyone else at that
+  position is replacement level.
+- **Replacement PPG (per position)** = team PPG averaged over every *appearance* by a
+  replacement-level player at that position (pooled by appearance, not averaged per player).
+- **PPG above replacement** = player's with-PPG − replacement PPG for his position.
+- Use `position_played` from match logs where available rather than listed roster position.
+- **Secondary outcome:** repeat both metrics using goal difference per match instead of
+  points. Report whether the rankings broadly agree.
+## Statistical caveats (must appear in the write-up)
+ 
+- Small samples: report n_played and n_missed for every player. Flag players with
+  fewer than 5 matches on either side.
+- Uncertainty: bootstrap by resampling *matches* (not players), 2,000+ resamples, and
+  report 90% intervals. Both terms of each difference are recomputed inside each resample.
+- Collinearity: players who usually play together or miss the same matches get credited
+  with the same effect. Report pairwise co-appearance rates for the top players.
+- Selection: absences are not random (rotation, home/away, opponent strength). Check
+  the home/away split of each player's absences.
+- Goalkeepers are reported separately.
+- These are descriptive associations, not causal effects.
+## Data findings (verified in Phase 1 exploration)
+
+Checked in `analysis/notebooks/01_explore_asa.ipynb` against the 2026 data.
+
+**ASA client (itscalledsoccer)**
+- Every method returns a **Polars** DataFrame. Convert with `.to_pandas()` on arrival.
+- Always pass `leagues="mls"`. With no league, `get_games` queries every league and
+  crashes (ShapeError) when the others return empty tables.
+- Stats functions forward unknown keyword args to the API unchecked, so a misspelled
+  filter can be silently ignored. Use the documented names (`split_by_games`,
+  `team_ids`, `season_name`) and verify the output.
+- `get_players` downloads the full player list and filters locally. Its `season_name`
+  mixes lists and single values (records come from several leagues), which Parquet
+  can't store. `asa.py` normalizes it to a list of strings. It's a format-only fix
+  that loses no information.
+
+**Games (`get_games`)**
+- 2026 Seattle returns **35 games: 34 regular season + 1 playoff** (lost on penalties,
+  Nov 20). Separate them with `knockout_game`. All 35 are `status == "FullTime"`.
+- `matchday` is the **league week**, not Seattle's game number (finale = matchday 35).
+  Never count or join on it; order Seattle's games by date.
+- No home/away column: derive from `home_team_id == team_id`. Same for goals_for/against.
+- `date_time_utc` is a UTC **string**. Evening kickoffs fall on the next UTC day, so
+  convert to America/Los_Angeles before deriving match_date.
+- Only team IDs, no names: opponent names come from `get_teams`.
+
+**Player-game stats (`get_player_xgoals(split_by_games=True)`)**
+- Grain: one row per player per game (no duplicates). Includes goalkeepers.
+- Only players who played: minutes 3–112 (stoppage time included), no zero rows.
+- **No "started" flag.** Starts (the primary "played" definition) must come from FBref.
+- 14–17 players per regular-season game; 17 implies an extra substitution (likely a
+  concussion sub). Confirm against FBref.
+- `general_position` is ASA's most-common-position label (GK/CB/FB/DM/CM/AM/W/ST), not
+  necessarily the position in that game. Prefer FBref's per-match position.
+
+**FBref (soccerdata)**
+- MLS is not built into soccerdata. It is registered in `soccerdata/config/league_dict.json`
+  (committed), and `SOCCERDATA_DIR` must point at `soccerdata/` *before* soccerdata is imported.
+- soccerdata treats 2026 as "in progress" until December and skips the cache, so use
+  `force_cache=True`.
+- FBref `game_id` ≠ ASA `game_id`, and team names differ ("Seattle Sounders",
+  "Minnesota Utd"). Link games across sources on **local date + teams**.
+- `read_lineup` returns the matchday squad for **both teams**: `is_starter` (exactly 11
+  per game), `position`, `minutes_played`. Unused subs are included with 0 minutes.
+  Lineups carry `game` (a label), not `game_id`; join to the schedule on `game`.
+- `position` can list several positions ("CM,DM"), with the starting position first.
+- **FBref minutes are capped at 90; ASA minutes include stoppage time (up to 112).**
+  Decide which source defines minutes before applying the >= 45 threshold.
+- 2026 Seattle: 35 games (34 "Regular Season" + 1 "Wild Card Round"). 14–17 players
+  per game, the same as ASA.
+
+## Build steps
+ 
+Work through these phases in order. Finish and verify each phase before starting the next.
+ 
+### Phase 0: Setup
+1. Create the folder structure, `.gitignore` (data/raw, *.duckdb, .venv), `git init`.
+2. Create `.venv` and install: duckdb, pandas, pyarrow, matplotlib, itscalledsoccer,
+   soccerdata, pytest. Freeze to `requirements.txt`.
+3. Write `config.py` with SEASON, TEAM_NAME, LEAGUE="mls", regular-count defaults, and paths.
+### Phase 1: Ingest (raw)
+1. `src/ingest/asa.py`: get Seattle's team ID, then pull the 2026 regular-season games,
+   the players, and player stats split by game (minutes per player per match).
+   Save each as Parquet in `data/raw/asa/`.
+2. Look at what the ASA per-game data contains before building on it. Confirm whether
+   a "started" flag exists. If not, FBref supplies it. **Result: it does not exist**
+   (see "Data findings"), so FBref is required for starts.
+3. `src/ingest/fbref.py`: pull Sounders 2026 MLS match logs (Start, Pos, Min) via
+   soccerdata. Cache locally, and request slowly to respect FBref's rate limits.
+   Save to `data/raw/fbref/`.
+4. Make ingestion idempotent: re-running should not duplicate data.
+### Phase 2: Load and model (warehouse)
+1. `src/load.py`: create the DuckDB file and load Parquet into the `raw` schema.
+2. Write staging SQL: filter to Seattle and the MLS regular season, standardize names
+   and types, and compute team_points from the score.
+3. Build the player ID map (FBref ↔ ASA) with fuzzy name matching, plus manual
+   overrides in `data/manual/player_id_overrides.csv`.
+4. Build roster stints: by default, the first and last match-day squad appearance.
+   Hand-correct mid-season signings and departures in `data/manual/roster_stints.csv`
+   (cite the Transfermarkt or MLS transactions source in a comment column).
+5. Build the four mart tables.
+### Phase 3: Data quality tests
+`tests/test_data_quality.py` must check:
+- exactly 34 matches in dim_match
+- 11 starters per match
+- team_points ∈ {0, 1, 3} and consistent with goals_for/goals_against
+- season points total matches the official final standings
+- no appearance outside the player's roster stint
+- no player_id in fact_appearance missing from dim_player
+- minutes between 0 and ~130
+### Phase 4: Analysis
+1. `analysis/metrics.py`: SQL/pandas functions for eligible matches, on/off PPG,
+   replacement PPG, and PPG above replacement (points and goal difference).
+2. `analysis/uncertainty.py`: match-level bootstrap returning point estimates and intervals.
+3. Sensitivity runs: the three "played" definitions; regular cutoffs ±1 per position.
+4. Diagnostics: co-appearance matrix, home/away split of absences.
+### Phase 5: Outputs
+1. Dot plot: one row per player, point = PPG difference, line = 90% interval, sorted,
+   small-sample players visually flagged. One plot per metric.
+2. Summary table CSV in `outputs/tables/`.
+3. README write-up: question, data sources, method, results, caveats, next steps.
+### Stretch goals
+- On-pitch plus-minus using goal times and substitution times (minute-level)
+- Ridge-regression adjusted plus-minus (all players entered at once)
+- Opponent-strength adjustment
+- Migrate the SQL layer to dbt-duckdb
+## Conventions
+ 
+- All transformations live in SQL (staging/marts); Python handles ingestion, analysis
+  and plotting only.
+- Never edit files in `data/raw/`. Corrections go in `data/manual/` and are applied
+  in staging.
+- Every hand-made decision (thresholds, overrides, roster dates) is recorded in
+  `config.py` or `data/manual/` along with its reason.
+- Keep functions small and testable. Use type hints. Use parameterized SQL, never
+  string-formatted SQL.
+- Run `pytest` before any analysis output is regenerated.
+## How to work with me (the user)
+ 
+- I'm building data science skills with this project. Explain *why* each design
+  choice is made, not just what the code does.
+- Work one phase at a time. At the end of each phase, summarize what was built, show
+  a quick sanity check of the data, and wait for my go-ahead before continuing.
+- Prefer clear, readable code over clever code. Comment the non-obvious parts.
+- If the data contradicts an assumption in this file (e.g., ASA lacks a field),
+  stop and tell me rather than silently working around it. Then update this file.
+ 
