@@ -1,0 +1,78 @@
+"""Load the raw Parquet files into the DuckDB warehouse (data/warehouse.duckdb).
+
+Run from the project root, after the ingest scripts:
+    .\.venv\Scripts\python.exe -m src.load
+
+Every run replaces the raw tables with the current files (CREATE OR REPLACE), so it is
+idempotent: run it as often as you like.
+"""
+
+from pathlib import Path
+
+import duckdb
+
+import config
+
+SCHEMAS = ("raw", "staging", "marts")
+
+# raw table name -> source file. Names are prefixed with the source, because the raw
+# schema holds both sources side by side (asa_games and fbref_schedule, etc.).
+RAW_TABLES: dict[str, Path] = {
+    "asa_teams": config.RAW_ASA_DIR / "teams.parquet",
+    "asa_games": config.RAW_ASA_DIR / "games.parquet",
+    "asa_player_games": config.RAW_ASA_DIR / "player_games.parquet",
+    "asa_players": config.RAW_ASA_DIR / "players.parquet",
+    "fbref_schedule": config.RAW_FBREF_DIR / "schedule.parquet",
+    "fbref_lineups": config.RAW_FBREF_DIR / "lineups.parquet",
+}
+
+
+def connect() -> duckdb.DuckDBPyConnection:
+    """Open (or create) the warehouse file."""
+    config.WAREHOUSE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    return duckdb.connect(str(config.WAREHOUSE_PATH))
+
+
+def create_schemas(con: duckdb.DuckDBPyConnection) -> None:
+    for schema in SCHEMAS:
+        # Schema names come from the fixed SCHEMAS tuple above, never from input.
+        con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+
+
+def load_table(con: duckdb.DuckDBPyConnection, table: str, path: Path) -> int:
+    """Replace raw.<table> with the contents of the Parquet file; return its row count."""
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing. Run the ingest scripts first.")
+    # SQL parameters (?) can stand in for VALUES, like the file path, but not for
+    # names of tables or columns. So the table name has to go into the SQL text.
+    # That is safe here only because it comes from the fixed RAW_TABLES dict; the
+    # check below makes sure it is a plain name (letters, digits, underscores).
+    if not table.isidentifier():
+        raise ValueError(f"Unsafe table name: {table!r}")
+    con.execute(
+        f"CREATE OR REPLACE TABLE raw.{table} AS SELECT * FROM read_parquet(?)",
+        [str(path)],
+    )
+    return con.execute(f"SELECT count(*) FROM raw.{table}").fetchone()[0]
+
+
+def run_sql_dir(con: duckdb.DuckDBPyConnection, directory: Path) -> None:
+    """Run every .sql file in directory, in alphabetical order."""
+    for sql_file in sorted(directory.glob("*.sql")):
+        con.execute(sql_file.read_text(encoding="utf-8"))
+        print(f"ran {sql_file.relative_to(config.PROJECT_ROOT)}")
+
+def main() -> None:
+    # "with" closes the connection at the end, even after an error. An open
+    # connection locks the file, so other tools can't use it.
+    with connect() as con:
+        create_schemas(con)
+        for table, path in RAW_TABLES.items():
+            n_rows = load_table(con, table, path)
+            print(f"raw.{table:<17} {n_rows:>5} rows")
+        run_sql_dir(con, config.SQL_DIR / "staging")
+        run_sql_dir(con, config.SQL_DIR / "marts")
+
+
+if __name__ == "__main__":
+    main()
