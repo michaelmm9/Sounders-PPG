@@ -73,7 +73,8 @@ goals_for, goals_against, result (W/D/L), team_points (3/1/0)
 **`marts.fact_appearance`:** one row per player per match he appeared in:
 player_id, match_id, started (bool), minutes, position_played
  
-**`marts.player_roster_stint`:** player_id, start_date, end_date (NULL = through season end)
+**`marts.player_roster_stint`:** player_id, start_date, end_date, stint_type (dates always
+filled; whole season unless a transfer, loan or call-up says otherwise)
  
 "Did not play" rows are **never stored**. Derive them by crossing roster stints with
 matches and left-joining appearances.
@@ -91,7 +92,19 @@ matches and left-joining appearances.
 - **Replacement PPG (per position)** = team PPG averaged over every *appearance* by a
   replacement-level player at that position (pooled by appearance, not averaged per player).
 - **PPG above replacement** = player's with-PPG − replacement PPG for his position.
-- Use `position_played` from match logs where available rather than listed roster position.
+- **Player position (for replacement level):** one position per player, not per match:
+  the player's most common FBref *starting* position. Players who never started fall
+  back to their broad FBref code (DF/MF/FW), then to ASA's `general_position`. Why:
+  FBref gives detailed positions only to starters (subs get DF/MF/FW), and
+  replacement-level players appear mostly as subs. Stored as `dim_player.primary_position`.
+- **Position groups** map FBref codes in `data/manual/position_groups.csv`
+  (`fbref_position, position_group, position_group_fine, reason`):
+  - Primary: 4 groups (GK/DEF/MID/FWD). Every player maps, and groups are large enough
+    for a stable replacement PPG.
+  - Sensitivity: a finer split (GK / CB / FB / DM-CM / AM-wide / ST) with its own
+    regular counts in `config.py`. Report whether the rankings hold up.
+  - Why not detailed positions as primary: about 8 groups across 37 players leaves some
+    groups with 1–2 replacement players and under 10 appearances.
 - **Secondary outcome:** repeat both metrics using goal difference per match instead of
   points. Report whether the rankings broadly agree.
 ## Statistical caveats (must appear in the write-up)
@@ -152,6 +165,12 @@ Checked in `analysis/notebooks/01_explore_asa.ipynb` against the 2026 data.
   per game), `position`, `minutes_played`. Unused subs are included with 0 minutes.
   Lineups carry `game` (a label), not `game_id`; join to the schedule on `game`.
 - `position` can list several positions ("CM,DM"), with the starting position first.
+- **Detailed positions are given to starters only.** Starters get CB/LB/RB/DM/CM/AM/LM/RM/GK
+  (or FW). Every substitute gets a broad DF/MF/FW. Unused subs have a NULL position.
+- Date link verified: all 34 regular-season games match exactly one ASA game on local
+  date, and per-game counts of players with minutes agree with ASA in all 34 games.
+- FBref lists 37 Seattle squad players; ASA has 32. The 5 extra were on the bench but
+  never played, so they have no ASA `player_id` and can't affect any metric.
 - **FBref minutes are capped at 90; ASA minutes include stoppage time (up to 112).**
   Decide which source defines minutes before applying the >= 45 threshold.
 - 2026 Seattle: 35 games (34 "Regular Season" + 1 "Wild Card Round"). 14–17 players
@@ -183,9 +202,21 @@ Work through these phases in order. Finish and verify each phase before starting
    and types, and compute team_points from the score.
 3. Build the player ID map (FBref ↔ ASA) with fuzzy name matching, plus manual
    overrides in `data/manual/player_id_overrides.csv`.
-4. Build roster stints: by default, the first and last match-day squad appearance.
-   Hand-correct mid-season signings and departures in `data/manual/roster_stints.csv`
-   (cite the Transfermarkt or MLS transactions source in a comment column).
+4. Build roster stints (`staging.stg_roster_stints`). **Default: the whole season**,
+   unless `data/manual/roster_stints.csv` says otherwise. Each CSV row has a `source`
+   and a `reason`.
+   - **Changed from the original spec** (first to last matchday squad). The data shows
+     matchday squads, not the roster. An injured player isn't in the squad, so the old
+     default dropped injury absences at the edges of a stint, although absences count
+     as "missed" whatever the reason.
+   - **Candidates to research:** players whose first squad is after match 3 or whose last
+     squad is before match 32.
+   - **CSV `stint_type`:**
+     - `joined` / `left`: transfer or loan date.
+     - `call_up`: second-team or short-term call-ups; stint = first to last squad.
+     - `full_season_checked`: researched; injured but on the roster.
+   - Dates are always filled in the stint, not NULL. Missing CSV dates mean season start
+     or end, which keeps `BETWEEN` joins simple.
 5. Build the four mart tables.
 ### Phase 3: Data quality tests
 `tests/test_data_quality.py` must check:
@@ -200,7 +231,8 @@ Work through these phases in order. Finish and verify each phase before starting
 1. `analysis/metrics.py`: SQL/pandas functions for eligible matches, on/off PPG,
    replacement PPG, and PPG above replacement (points and goal difference).
 2. `analysis/uncertainty.py`: match-level bootstrap returning point estimates and intervals.
-3. Sensitivity runs: the three "played" definitions; regular cutoffs ±1 per position.
+3. Sensitivity runs: the three "played" definitions; regular cutoffs ±1 per position;
+   fine position groups (`position_group_fine`) instead of the 4 broad groups.
 4. Diagnostics: co-appearance matrix, home/away split of absences.
 ### Phase 5: Outputs
 1. Dot plot: one row per player, point = PPG difference, line = 90% interval, sorted,

@@ -28,6 +28,7 @@ RAW_TABLES: dict[str, Path] = {
     # are just another input, and staging/marts apply them.
     "manual_position_groups": config.MANUAL_DIR / "position_groups.csv",
     "manual_player_id_overrides": config.MANUAL_DIR / "player_id_overrides.csv",
+    "manual_roster_stints": config.MANUAL_DIR / "roster_stints.csv",
 }
 
 # File extension -> DuckDB reader. header=true: the first CSV line holds column names.
