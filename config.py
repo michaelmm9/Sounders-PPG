@@ -23,10 +23,20 @@ MIN_MINUTES_THRESHOLD: int = 45
 
 # --- Replacement level -------------------------------------------------------
 # Top N players by minutes at each position are "regulars"; the rest are replacement
-# level. The counts sum to 11 and mirror a 4-4-2-style split of the starting lineup.
-REGULARS_PER_POSITION: dict[str, int] = {"GK": 1, "DEF": 4, "MID": 4, "FWD": 2}
-# Sensitivity runs shift each count by this much in both directions. GK at -1 would
-# leave zero regulars, so the analysis must keep every count at 1 or more.
+# level. The counts sum to 11 and mirror Seattle's actual starting shape: a 4-2-3-1 in
+# 30 of 34 matches (checked in marts.fact_appearance). AM maps to MID (see
+# data/manual/position_groups.csv), so the "2" and the "3" are both MID: 5 MID, 1 FWD.
+# (Originally 4-4-2-style MID 4 / FWD 2, which made a regular AM starter count as
+# replacement level and left the FWD replacement pool almost empty.)
+REGULARS_PER_POSITION: dict[str, int] = {"GK": 1, "DEF": 4, "MID": 5, "FWD": 1}
+# Same idea for the fine-group sensitivity run (position_group_fine): 1+2+2+2+3+1 = 11.
+# DF and MF are not listed: they hold only players who never started (broad sub codes),
+# who are replacement level by definition. Phase 4 assigns them to a fine pool.
+REGULARS_PER_POSITION_FINE: dict[str, int] = {
+    "GK": 1, "CB": 2, "FB": 2, "DM-CM": 2, "AM-wide": 3, "ST": 1,
+}
+# Sensitivity runs shift each count by this much in both directions. GK and FWD at -1
+# would leave zero regulars, so the analysis must keep every count at 1 or more.
 REGULARS_SENSITIVITY_STEP: int = 1
 
 # --- Uncertainty -------------------------------------------------------------

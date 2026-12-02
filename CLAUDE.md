@@ -87,8 +87,10 @@ matches and left-joining appearances.
   **Sensitivity checks:** any minutes > 0; minutes >= 45.
 - **On/off difference** = mean(team_points | played) − mean(team_points | eligible and not played)
 - **Replacement level:** for each position, "regulars" are the top N players by minutes
-  (defaults: GK 1, DEF 4, MID 4, FWD 2; set in `config.py`). Everyone else at that
-  position is replacement level.
+  (defaults: GK 1, DEF 4, MID 5, FWD 1; set in `config.py`). Everyone else at that
+  position is replacement level. The counts match Seattle's 4-2-3-1, used in 30 of 34
+  matches, with AM counted as MID. The original 4-4-2 split (MID 4, FWD 2) contradicted
+  the data. Fine-split counts: GK 1, CB 2, FB 2, DM-CM 2, AM-wide 3, ST 1.
 - **Replacement PPG (per position)** = team PPG averaged over every *appearance* by a
   replacement-level player at that position (pooled by appearance, not averaged per player).
 - **PPG above replacement** = player's with-PPG − replacement PPG for his position.
