@@ -12,6 +12,13 @@ TEAM_NAME: str = "Seattle Sounders FC"
 LEAGUE: str = "mls"
 # MLS regular-season matches per team; used as a completeness check.
 EXPECTED_MATCHES: int = 34
+# Official 2026 final standings, from OUTSIDE our sources, so the tests can catch an
+# error in ASA or in our own SQL. 8th in the West, 12W 10D 12L.
+# Sources (checked 2026-12-02): https://en.wikipedia.org/wiki/2026_Seattle_Sounders_FC_season
+# and https://www.squawka.com/us/mls-standings-2026/
+OFFICIAL_SEASON_POINTS: int = 46
+OFFICIAL_GOALS_FOR: int = 44
+OFFICIAL_GOALS_AGAINST: int = 46
 
 # --- "Played" definitions ----------------------------------------------------
 # Primary: starting is the manager's choice before kickoff, so it cannot be affected
