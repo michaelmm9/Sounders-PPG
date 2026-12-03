@@ -93,7 +93,18 @@ matches and left-joining appearances.
   the data. Fine-split counts: GK 1, CB 2, FB 2, DM-CM 2, AM-wide 3, ST 1.
 - **Replacement PPG (per position)** = team PPG averaged over every *appearance* by a
   replacement-level player at that position (pooled by appearance, not averaged per player).
+  "Appearance" follows the run's "played" definition: in the primary (started) run the
+  pool is replacement players' starts. Comparing starts with sub appearances would not
+  be like for like.
 - **PPG above replacement** = player's with-PPG − replacement PPG for his position.
+- **Phase 4 decisions (agreed 2026-12-02):**
+  - Regulars are ranked by total minutes (primary). Sensitivity run: minutes per
+    eligible match, which treats mid-season signings like Joveljić fairly.
+  - In the fine-split run, players who never started (broad DF/MF code) join the pool
+    of their ASA `general_position`: Gaffney FB, Sandnes CB, Jauregui FB.
+  - The replacement pool includes the player himself (primary). A leave-one-out
+    version is reported alongside it.
+  - GK: Thomas started all 34 (n_missed = 0), so no estimate. Reported separately.
 - **Player position (for replacement level):** one position per player, not per match:
   the player's most common FBref *starting* position. Players who never started fall
   back to their broad FBref code (DF/MF/FW), then to ASA's `general_position`. Why:
