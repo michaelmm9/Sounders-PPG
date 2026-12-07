@@ -84,7 +84,9 @@ matches and left-joining appearances.
 - **Eligible matches** for a player = MLS matches whose date falls inside his roster
   stint. Matches before he signed or after he left are excluded from both sides.
 - **Played (primary definition):** started the match.
-  **Sensitivity checks:** any minutes > 0; minutes >= 45.
+  **Sensitivity check:** minutes >= 45, using FBref minutes (capped at 90).
+  "Any minutes > 0" was dropped (2026-12-03): short sub appearances are mostly decided
+  by the score at the time, so they measure game state more than the player.
 - **On/off difference** = mean(team_points | played) − mean(team_points | eligible and not played)
 - **Replacement level:** for each position, "regulars" are the top N players by minutes
   (defaults: GK 1, DEF 4, MID 5, FWD 1; set in `config.py`). Everyone else at that
@@ -105,6 +107,18 @@ matches and left-joining appearances.
   - The replacement pool includes the player himself (primary). A leave-one-out
     version is reported alongside it.
   - GK: Thomas started all 34 (n_missed = 0), so no estimate. Reported separately.
+- **Phase 4 decisions (agreed 2026-12-05):**
+  - Per-match ranking: a player needs at least 10 eligible matches to be a regular
+    (`MIN_ELIGIBLE_FOR_PER_MATCH`). Without it, Edson Carli (1 match, 63 minutes) ranked
+    3rd in MID. 10 keeps Joveljić (14) and drops short call-ups.
+  - A replacement pool needs at least 10 appearances (`MIN_REPLACEMENT_POOL`); smaller
+    pools give NaN, reported as "not estimable". Why: in the fine split the FB pool was a
+    single start (Baker, a win), so both regular full-backs came out near −1.7. Pools go
+    by primary position, and FB absences were mostly covered by players whose primary
+    position is CB.
+  - Ranking agreement is measured with a rank correlation (`.rank()` then `.corr()`,
+    equal to Spearman without scipy). Broad vs fine, players with 5+ starts: 0.94
+    without FB.
 - **Player position (for replacement level):** one position per player, not per match:
   the player's most common FBref *starting* position. Players who never started fall
   back to their broad FBref code (DF/MF/FW), then to ASA's `general_position`. Why:
@@ -244,7 +258,7 @@ Work through these phases in order. Finish and verify each phase before starting
 1. `analysis/metrics.py`: SQL/pandas functions for eligible matches, on/off PPG,
    replacement PPG, and PPG above replacement (points and goal difference).
 2. `analysis/uncertainty.py`: match-level bootstrap returning point estimates and intervals.
-3. Sensitivity runs: the three "played" definitions; regular cutoffs ±1 per position;
+3. Sensitivity runs: the two "played" definitions (started, minutes >= 45); regular cutoffs ±1 per position;
    fine position groups (`position_group_fine`) instead of the 4 broad groups.
 4. Diagnostics: co-appearance matrix, home/away split of absences.
 ### Phase 5: Outputs

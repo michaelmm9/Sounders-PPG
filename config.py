@@ -24,8 +24,12 @@ OFFICIAL_GOALS_AGAINST: int = 46
 # Primary: starting is the manager's choice before kickoff, so it cannot be affected
 # by how the match goes. Substitutions can (e.g. attackers sent on when losing).
 PRIMARY_PLAYED_DEFINITION: str = "started"
-PLAYED_DEFINITIONS: tuple[str, ...] = ("started", "any_minutes", "min_45")
-# Roughly one half: a substantial share of the match.
+# "any_minutes" (any appearance > 0 minutes) was dropped on 2026-12-03: a short sub
+# appearance is mostly decided by the score at the time (attackers on when losing, a
+# defender on to protect a lead), so it measures game state more than the player.
+PLAYED_DEFINITIONS: tuple[str, ...] = ("started", "min_45")
+# Roughly one half: a substantial share of the match. Applied to FBref minutes (capped
+# at 90), so 45 means half of a 90-minute match; ASA minutes include stoppage time.
 MIN_MINUTES_THRESHOLD: int = 45
 
 # --- Replacement level -------------------------------------------------------
@@ -45,6 +49,26 @@ REGULARS_PER_POSITION_FINE: dict[str, int] = {
 # Sensitivity runs shift each count by this much in both directions. GK and FWD at -1
 # would leave zero regulars, so the analysis must keep every count at 1 or more.
 REGULARS_SENSITIVITY_STEP: int = 1
+# Per-match ranking only (sensitivity run): a player needs at least this many eligible
+# matches to be a regular. Without it, Edson Carli (1 eligible match, 63 minutes) ranked
+# 3rd in MID at 63 min/match. 10 keeps Joveljic (14) and drops short call-ups
+# (Carli 1, Minoungou 5, Sandnes/Gaffney/Jauregui 2).
+MIN_ELIGIBLE_FOR_PER_MATCH: int = 10
+# Fine-split pools for players who never started (FBref gives them only a broad DF/MF
+# code): use their most common ASA general_position instead (agreed 2026-12-02;
+# gives Gaffney FB, Sandnes CB, Jauregui FB). DM and CM pool together, as do AM and W,
+# matching data/manual/position_groups.csv.
+ASA_TO_FINE_GROUP: dict[str, str] = {
+    "GK": "GK", "CB": "CB", "FB": "FB", "DM": "DM-CM", "CM": "DM-CM",
+    "AM": "AM-wide", "W": "AM-wide", "ST": "ST",
+}
+# FBref's broad substitute codes that have no fine group of their own.
+BROAD_FINE_CODES: tuple[str, ...] = ("DF", "MF")
+# A replacement pool needs at least this many appearances (under the run's "played"
+# definition) to give a replacement PPG; smaller pools give NaN ("not estimable").
+# Decided 2026-12-05: in the fine split the FB pool was a single start (Baker, a win),
+# so replacement PPG = 3.00 and both regular full-backs came out near -1.7.
+MIN_REPLACEMENT_POOL: int = 10
 
 # --- Uncertainty -------------------------------------------------------------
 N_BOOTSTRAP: int = 2_000
