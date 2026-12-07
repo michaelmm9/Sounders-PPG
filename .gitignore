@@ -18,3 +18,5 @@ __pycache__/
 # soccerdata: keep config/ in git, ignore downloaded pages and logs
 soccerdata/data/
 soccerdata/logs/
+# Browser driver files written by the FBref scraper (seleniumbase)
+downloaded_files/
