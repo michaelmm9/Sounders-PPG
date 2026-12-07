@@ -1,4 +1,4 @@
-player,position,is_regular,n_eligible,n_started,n_not_started,ppg_with,ppg_without,onoff,onoff_lo90,onoff_hi90,onoff_small_sample,repl_pool_starts,repl_ppg,above_repl,above_repl_lo90,above_repl_hi90,above_repl_leave_one_out,above_repl_small_sample
+﻿player,position,is_regular,n_eligible,n_started,n_not_started,ppg_with,ppg_without,onoff,onoff_lo90,onoff_hi90,onoff_small_sample,repl_pool_starts,repl_ppg,above_repl,above_repl_lo90,above_repl_hi90,above_repl_leave_one_out,above_repl_small_sample
 Cody Baker,DEF,False,13,1,12,3.0,1.75,1.25,0.567,1.857,True,32,1.281,1.719,1.242,2.0,1.774,True
 Cristian Roldan,MID,True,34,23,11,1.652,0.727,0.925,0.174,1.614,False,68,1.338,0.314,-0.019,0.649,0.314,False
 Danny Musovski,FWD,True,34,13,21,1.923,1.0,0.923,0.186,1.629,False,18,1.111,0.812,0.039,1.539,0.812,False
