@@ -1,0 +1,33 @@
+player,position,is_regular,n_eligible,n_started,n_not_started,ppg_with,ppg_without,onoff,onoff_lo90,onoff_hi90,onoff_small_sample,repl_pool_starts,repl_ppg,above_repl,above_repl_lo90,above_repl_hi90,above_repl_leave_one_out,above_repl_small_sample
+Cody Baker,DEF,False,13,1,12,3.0,1.75,1.25,0.567,1.857,True,32,1.281,1.719,1.242,2.0,1.774,True
+Cristian Roldan,MID,True,34,23,11,1.652,0.727,0.925,0.174,1.614,False,68,1.338,0.314,-0.019,0.649,0.314,False
+Danny Musovski,FWD,True,34,13,21,1.923,1.0,0.923,0.186,1.629,False,18,1.111,0.812,0.039,1.539,0.812,False
+Yeimar Gómez Andrade,DEF,False,34,5,29,2.0,1.241,0.759,-0.415,1.875,False,32,1.281,0.719,-0.306,1.783,0.852,False
+Nikola Petkovic,MID,False,34,2,32,2.0,1.312,0.688,-0.515,1.909,True,68,1.338,0.662,-0.459,1.825,0.682,True
+Alex Roldan,DEF,True,34,23,11,1.565,0.909,0.656,-0.143,1.433,False,32,1.281,0.284,-0.152,0.723,0.284,False
+Caden Clark,MID,False,13,2,11,2.0,1.455,0.545,-0.75,1.928,True,68,1.338,0.662,-0.463,1.87,0.682,True
+Jackson Ragen,DEF,True,34,24,10,1.5,1.0,0.5,-0.158,1.131,False,32,1.281,0.219,-0.149,0.607,0.219,False
+Nouhou,DEF,True,34,33,1,1.364,1.0,0.364,0.03,0.727,True,32,1.281,0.082,-0.161,0.318,0.082,False
+Jordan Morris,MID,False,34,17,17,1.471,1.235,0.235,-0.471,0.941,False,68,1.338,0.132,-0.214,0.486,0.176,False
+Paul Arriola,MID,False,34,8,26,1.5,1.308,0.192,-0.856,1.194,False,68,1.338,0.162,-0.641,0.928,0.183,False
+Hassani Dotson,MID,True,34,17,17,1.412,1.294,0.118,-0.614,0.834,False,68,1.338,0.074,-0.356,0.496,0.074,False
+Antino Lopez,DEF,False,34,8,26,1.375,1.346,0.029,-0.89,0.981,False,32,1.281,0.094,-0.563,0.75,0.125,False
+Sebastian Gomez,MID,False,34,8,26,1.375,1.346,0.029,-0.878,1.0,False,68,1.338,0.037,-0.704,0.832,0.042,False
+Georgi Minoungou,MID,False,5,2,3,2.0,2.0,0.0,-2.0,2.0,True,68,1.338,0.662,-0.459,1.825,0.682,True
+Osaze De Rosario,FWD,False,21,7,14,1.143,1.286,-0.143,-1.137,0.896,False,18,1.111,0.032,-0.562,0.653,0.052,False
+Snyder Brunell,MID,True,34,19,15,1.211,1.533,-0.323,-1.028,0.393,False,68,1.338,-0.128,-0.52,0.246,-0.128,False
+Ryan Sailor,DEF,False,34,2,32,1.0,1.375,-0.375,-0.75,-0.03,True,32,1.281,-0.281,-0.697,0.083,-0.3,True
+Jesús Ferreira,MID,False,34,18,16,1.167,1.562,-0.396,-1.076,0.353,False,68,1.338,-0.172,-0.523,0.178,-0.233,False
+Stuart Hawkins,DEF,False,34,11,23,1.0,1.522,-0.522,-1.233,0.187,False,32,1.281,-0.281,-0.784,0.178,-0.429,False
+Kalani Kossa-Rienzi,DEF,True,34,23,11,1.174,1.727,-0.553,-1.402,0.334,False,32,1.281,-0.107,-0.56,0.315,-0.107,False
+Peter Kingston,MID,False,31,10,21,0.9,1.476,-0.576,-1.303,0.19,False,68,1.338,-0.438,-0.9,-0.007,-0.514,False
+Albert Rusnák,MID,True,34,28,6,1.25,1.833,-0.583,-1.504,0.367,False,68,1.338,-0.088,-0.375,0.178,-0.088,False
+Kim Kee-hee,DEF,False,34,5,29,0.8,1.448,-0.648,-1.562,0.457,False,32,1.281,-0.481,-1.321,0.471,-0.57,False
+Paul Rothrock,MID,True,34,19,15,1.0,1.8,-0.8,-1.481,-0.098,False,68,1.338,-0.338,-0.691,0.005,-0.338,False
+Dejan Joveljic,FWD,False,14,11,3,1.091,3.0,-1.909,-2.401,-1.375,True,18,1.111,-0.02,-0.408,0.342,,False
+Rafael Jauregui,MID,False,2,0,2,,0.5,,,,True,68,1.338,,,,,True
+Andrew Thomas,GK,True,34,34,0,1.353,,,,,True,0,,,,,,False
+Mark Bronnik,FWD,False,12,0,12,,1.583,,,,True,18,1.111,,,,,True
+Gallatin Sandnes,DEF,False,2,0,2,,0.0,,,,True,32,1.281,,,,,True
+Edson Carli,MID,False,1,1,0,1.0,,,,,True,68,1.338,-0.338,-0.716,0.03,-0.343,True
+Charles Gaffney,DEF,False,2,0,2,,0.0,,,,True,32,1.281,,,,,True
