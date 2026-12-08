@@ -206,5 +206,18 @@ splitting one position for half a season.
 - **Regularized adjusted plus-minus:** a ridge regression with all players entered at once,
   to separate players who usually play together (the Roldans).
 - **Opponent strength:** adjust each result for the opponent's season PPG or xG.
+- **Shared absences (2026 had many injuries):**
+  - *Who missed matches together, and how did that affect results?* For each pair of
+    regulars, team PPG in four cells (both started / only A / only B / neither). The key
+    figure is the interaction: is losing both worse than losing each separately would add up to?
+  - *How much did the absences hurt overall?* Team PPG by the number of regulars
+    missing (0, 1, 2, 3+), which uses all 34 matches at once.
+  - *In matches where player A started, whose absence was associated with the largest
+    drop in team PPG?* A conditional on/off matrix (rows = A started, columns = B absent).
+    It leads to a broader question: *whose value depends on whom they play with?* That is,
+    which pairs are partnerships and which are interchangeable.
+  - Cells get small quickly (only 8 matches separate the two Roldans), so these would
+    report n per cell and bootstrap intervals, and be read as descriptive. Separating
+    injuries from rotation would need an injury list added in `data/manual/`.
 - **More seasons:** pooling 2024–2026 would roughly triple the sample for players who stayed.
 - **dbt:** move the SQL layer to `dbt-duckdb` for lineage, documentation and built-in tests.
