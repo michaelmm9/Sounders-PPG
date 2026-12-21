@@ -227,13 +227,21 @@ Checked in `analysis/notebooks/01_explore_asa.ipynb` against the 2026 data.
   stints, positions, names).
 - New name mismatches (overrides added, each confirmed by identical games played):
   João Paulo / João Paulo Mior, Nathan / Nathan Cardoso, Josh / Joshua Atencio.
-- **Stoppage-time substitutes:** a sub who comes on after the 90th minute gets 0 minutes
-  and no position in FBref (minutes capped at 90) but real minutes in ASA. Example:
-  Xavier Arreaga, 2024-04-30 (ASA 6 min, FBref 0; Gómez Andrade 100 ASA min). ASA defines
-  appearances, so he counts as appearing; he didn't start, so the primary metric is
-  unaffected. Source-agreement checks must allow for this.
-- Point totals from ASA: 2024 57 (51 GF, 35 GA), 2025 55 (58 GF, 48 GA). Not yet checked
-  against official standings (Phase 6 step 4).
+- **Suspended match, 2024-04-30 at Philadelphia:** the completion of the Mar 9 match
+  suspended by rain. Xavier Arreaga, traded Apr 23, is still in both sources: ASA gives
+  him 6 minutes, FBref lists him on the bench with 0 minutes and no position. (An earlier
+  guess, a stoppage-time sub, was wrong.) ASA defines appearances, so he counts as
+  appearing; he didn't start, so the primary metric is unaffected. The tests allow an
+  appearance with 0 FBref minutes and no position for this reason.
+- Point totals from ASA match the official standings: 2024 57 (51 GF, 35 GA),
+  2025 55 (58 GF, 48 GA; GA confirmed only indirectly, see config.py).
+- Roster stints for 2024–2025 researched 2026-12-20 (20 rows, sources in the CSV).
+  Defiance players who later signed start their stint at the first squad (Minoungou
+  2024, De Rosario 2025), following Kingston 2026.
+- **Open question (v1.0):** Antino Lopez signed a first-team contract on 2026-03-17
+  (https://www.sounderatheart.com/2026/03/antino-lopez-signs-first-team-contract/), but
+  the 2026 CSV row gives him the full season. Changing it would change v1.0 results;
+  undecided.
 
 ## Build steps
  

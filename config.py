@@ -19,10 +19,18 @@ EXPECTED_MATCHES: int = 34
 # Official final standings per season, from OUTSIDE our sources, so the tests can catch
 # an error in ASA or in our own SQL. A season in SEASONS without an entry here fails
 # the standings test until it is researched.
+# 2024: 4th in the West, 16W 9D 9L. Sources (checked 2026-12-20): FBref club history
+#   (https://aws.fbref.com/en/squads/6218ebd4/history/Seattle-Sounders-FC-Stats-and-History)
+#   and the club's Decision Day recap (league's best defence, 35 GA).
+# 2025: 5th in the West, 15W 10D 9L. Sources (checked 2026-12-20): club season-end recap
+#   (55 points), Sounder at Heart (58 goals). Goals against is INDIRECT: Spotrac says 13
+#   more than 2024 (35 + 13 = 48); no standings table was readable.
 # 2026: 8th in the West, 12W 10D 12L. Sources (checked 2026-12-02):
 #   https://en.wikipedia.org/wiki/2026_Seattle_Sounders_FC_season
 #   https://www.squawka.com/us/mls-standings-2026/
 OFFICIAL_STANDINGS: dict[int, dict[str, int]] = {
+    2024: {"points": 57, "goals_for": 51, "goals_against": 35},
+    2025: {"points": 55, "goals_for": 58, "goals_against": 48},
     2026: {"points": 46, "goals_for": 44, "goals_against": 46},
 }
 

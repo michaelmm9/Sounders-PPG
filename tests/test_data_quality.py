@@ -191,9 +191,9 @@ def test_minutes_in_range(con) -> None:
 
 def test_no_null_appearance_fields(con) -> None:
     # started/position_played come from a LEFT JOIN to FBref: NULL means that join failed.
-    # One allowed exception: a stoppage-time substitute (on after the 90th minute) has
-    # 0 FBref minutes and no FBref position, but real ASA minutes (see CLAUDE.md, e.g.
-    # Arreaga 2024-04-30). He is in FBref's squad, so `started` is still known.
+    # One allowed exception: a player ASA has playing but FBref lists on the bench with
+    # 0 minutes and no position (Arreaga in the resumed suspended match of 2024-04-30,
+    # see CLAUDE.md). He is in FBref's squad, so `started` is still known.
     bad = rows(
         con,
         """
@@ -226,9 +226,9 @@ def test_appearance_matches_in_dim_match(con) -> None:
 
 def test_sources_agree_on_players_per_match(con) -> None:
     # ASA appearances vs FBref players, per match. If the two sources disagree on who
-    # played, one of them (or our join) is wrong. FBref counts a stoppage-time sub as
-    # 0 minutes, so he is counted on the FBref side when ASA has him playing and FBref
-    # lists him in the squad with 0 minutes.
+    # played, one of them (or our join) is wrong. A player ASA has playing whom FBref
+    # lists in the squad with 0 minutes (the suspended match of 2024-04-30, see
+    # CLAUDE.md) is counted on the FBref side too.
     bad = rows(
         con,
         """
@@ -239,14 +239,14 @@ def test_sources_agree_on_players_per_match(con) -> None:
             SELECT game_id, count(*) FILTER (WHERE minutes_played > 0) AS n
             FROM staging.stg_fbref_lineups GROUP BY 1
         ),
-        stoppage_subs AS (
+        zero_minute_in_fbref AS (
             SELECT match_id AS game_id, count(*) AS n
             FROM marts.fact_appearance WHERE minutes_fbref = 0 GROUP BY 1
         )
-        SELECT game_id, asa.n AS asa_n, fbref.n AS fbref_n, s.n AS stoppage_subs
+        SELECT game_id, asa.n AS asa_n, fbref.n AS fbref_n, s.n AS zero_minute_in_fbref
         FROM asa
         FULL OUTER JOIN fbref USING (game_id)
-        LEFT JOIN stoppage_subs AS s USING (game_id)
+        LEFT JOIN zero_minute_in_fbref AS s USING (game_id)
         WHERE asa.n IS DISTINCT FROM fbref.n + coalesce(s.n, 0)
         """,
     )
