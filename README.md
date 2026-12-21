@@ -37,7 +37,7 @@ players who took their place.
 8. **Going further needs a different model, not more ways of cutting the same data.**
    Pair tables on 34 matches mostly reproduce each player's overall on/off. Separating
    players who play or miss together needs more seasons or a model that estimates all
-   players at once (see Next steps).
+   players at once (ridge-regression plus-minus).
 
 All figures describe one season (34 matches). They are associations, not causal effects.
 The shared-absence analysis (takeaways 1–4) is in
@@ -230,26 +230,3 @@ splitting one position for half a season.
   no replacement pool. He is reported separately.
 - **Descriptive, not causal.** These are associations between lineups and results in one
   season, not estimates of what would happen if a player were removed.
-
-## 8. Next steps
-
-- **Minute-level plus-minus:** use goal and substitution times to credit only the
-  minutes each player was on the pitch.
-- **Regularized adjusted plus-minus:** a ridge regression with all players entered at once,
-  to separate players who usually play together (the Roldans).
-- **Opponent strength:** adjust each result for the opponent's season PPG or xG.
-- **Shared absences (2026 had many injuries):**
-  - *Who missed matches together, and how did that affect results?* For each pair of
-    regulars, team PPG in four cells (both started / only A / only B / neither). The key
-    figure is the interaction: is losing both worse than losing each separately would add up to?
-  - *How much did the absences hurt overall?* Team PPG by the number of regulars
-    missing (0, 1, 2, 3+), which uses all 34 matches at once.
-  - *In matches where player A started, whose absence was associated with the largest
-    drop in team PPG?* A conditional on/off matrix (rows = A started, columns = B absent).
-    It leads to a broader question: *whose value depends on whom they play with?* That is,
-    which pairs are partnerships and which are interchangeable.
-  - Cells get small quickly (only 8 matches separate the two Roldans), so these would
-    report n per cell and bootstrap intervals, and be read as descriptive. Separating
-    injuries from rotation would need an injury list added in `data/manual/`.
-- **More seasons:** pooling 2024–2026 would roughly triple the sample for players who stayed.
-- **dbt:** move the SQL layer to `dbt-duckdb` for lineage, documentation and built-in tests.
