@@ -1,4 +1,5 @@
--- One row per Seattle player with regular-season minutes: ASA player_id <-> FBref name.
+-- One row per Seattle player with regular-season minutes in any season:
+-- ASA player_id <-> FBref name. IDs don't change between seasons, so neither does the map.
 -- FBref lineups carry no player ID, so the FBref name is the key on that side.
 -- Matching, in order of priority:
 --   1. data/manual/player_id_overrides.csv (human-confirmed, with a reason) always wins.

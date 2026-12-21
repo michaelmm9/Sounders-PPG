@@ -1,4 +1,5 @@
--- One row per player per match he appeared in (minutes > 0). 535 rows.
+-- One row per player per match he appeared in (minutes > 0), all seasons (535 in 2026).
+-- No season column: match_id is unique across seasons, and dim_match carries the season.
 -- "Did not play" rows are never stored: the analysis derives them by crossing
 -- player_roster_stint with dim_match and left-joining this table.
 --
