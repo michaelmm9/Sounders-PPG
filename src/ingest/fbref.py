@@ -1,4 +1,5 @@
-"""Pull the MLS schedule and Seattle's match lineups from FBref into data/raw/fbref/.
+"""Pull the MLS schedule and Seattle's match lineups from FBref, one folder per season
+(data/raw/fbref/season=2026/schedule.parquet and lineups.parquet).
 
 Run from the project root:
     .\.venv\Scripts\python.exe -m src.ingest.fbref
@@ -32,7 +33,7 @@ def fetch_schedule(fbref: sd.FBref) -> pd.DataFrame:
 
     force_cache=True: league_dict.json says MLS seasons end in December, so soccerdata
     treats 2026 as "in progress" and would re-download the schedule on every call.
-    Our games are finished, so the cached copy is final. To force a fresh copy,
+    Our games are finished (every season in config.SEASONS), so the cached copy is final. To force a fresh copy,
     delete soccerdata/data/FBref/schedule_*.html.
     """
     return fbref.read_schedule(force_cache=True).reset_index()
@@ -75,17 +76,20 @@ def fetch_lineups(fbref: sd.FBref, game_ids: list[str]) -> pd.DataFrame:
 
 
 def main() -> None:
-    fbref = make_reader(config.SEASON)
+    for season in config.SEASONS:
+        print(f"Season {season}")
+        fbref = make_reader(season)
 
-    schedule = fetch_schedule(fbref)
-    game_ids = team_game_ids(schedule, config.FBREF_TEAM_NAME)
-    print(f"Fetching lineups for {len(game_ids)} games (slow on the first run)...")
-    lineups = fetch_lineups(fbref, game_ids)
+        schedule = fetch_schedule(fbref)
+        game_ids = team_game_ids(schedule, config.FBREF_TEAM_NAME)
+        print(f"  Fetching lineups for {len(game_ids)} games (slow on the first run)...")
+        lineups = fetch_lineups(fbref, game_ids)
 
-    tables = {"schedule": schedule, "lineups": lineups}
-    for name, df in tables.items():
-        path = save_parquet(df, config.RAW_FBREF_DIR, name)
-        print(f"{name:<9} {len(df):>5} rows -> {path.relative_to(config.PROJECT_ROOT)}")
+        # One folder per season (data/raw/fbref/season=2026/...), see config.season_dir.
+        directory = config.season_dir(config.RAW_FBREF_DIR, season)
+        for name, df in {"schedule": schedule, "lineups": lineups}.items():
+            path = save_parquet(df, directory, name)
+            print(f"  {name:<9} {len(df):>5} rows -> {path.relative_to(config.PROJECT_ROOT)}")
 
 
 if __name__ == "__main__":

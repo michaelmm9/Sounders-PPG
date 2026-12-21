@@ -19,6 +19,11 @@ models, tests, analysis, write-up) matters as much as the final numbers.
 - **Team:** Seattle Sounders FC
 - **Season:** 2026 MLS regular season (34 matches, ended Nov 7, 2026). If the data
   source has not fully processed 2026, fall back to 2025 and note it in the README.
+  v1.0 (git tag `v1.0-2026`) is the single-season analysis.
+- **Seasons, Phase 6 (decided 2026-12-20):** 2024, 2025 and 2026. Results are compared
+  *within* a season, never across: regulars, replacement pools and on/off are computed
+  per season, then combined. Why: pooling all matches as one lump would let differences
+  in team strength between seasons pass as player effects.
 - **Competitions:** MLS regular season only. No playoffs, Leagues Cup, CCC or US Open Cup.
 - **Absence reasons:** out of scope. A player either played or did not.
 ## Tech stack
@@ -203,6 +208,22 @@ Checked in `analysis/notebooks/01_explore_asa.ipynb` against the 2026 data.
 - 2026 Seattle: 35 games (34 "Regular Season" + 1 "Wild Card Round"). 14–17 players
   per game, the same as ASA.
 
+## Data findings: 2024–2025 (verified in Phase 6, `07_explore_seasons.ipynb`)
+
+- ASA: 34 regular-season games per season (plus playoffs: 4 in 2024, 3 in 2025, 1 in
+  2026), all `FullTime`. 13–17 players per game (13 = only two subs used).
+- FBref: same team name ("Seattle Sounders") every season; 34 "Regular Season" games with
+  match reports; lineups have the same columns and 11 starters. Playoff round names vary
+  by season ("Round One", "Wild Card Round"); staging keeps only "Regular Season".
+- ASA game xG (`get_game_xgoals`): one row per game, no team filter (query by game_id).
+  Home/away columns only: staging turns them into for/against, as for goals.
+  `home_xpoints`/`away_xpoints` are expected points; **xPoints per game is the xG outcome**
+  (decided 2026-12-20) because it is on the same scale as PPG. `team_xgoals` and
+  `player_xgoals` differ slightly; check ASA's definitions before using either.
+- ASA's API can be slow: the client's 30 s timeout failed on 2026-12-20, so ingest uses
+  `config.ASA_REQUEST_TIMEOUT` (120 s).
+- Re-ingested 2026 ASA files match the v1.0 files exactly, apart from column order.
+
 ## Build steps
  
 Work through these phases in order. Finish and verify each phase before starting the next.
@@ -266,6 +287,28 @@ Work through these phases in order. Finish and verify each phase before starting
    small-sample players visually flagged. One plot per metric.
 2. Summary table CSV in `outputs/tables/`.
 3. README write-up: question, data sources, method, results, caveats, next steps.
+### Phase 6: Multiple seasons (2024–2026)
+Division of work: Claude writes the mechanical parts (folder layout, loops, test
+parametrization); the user writes the SQL logic and the analysis.
+0. Branch `multi-season`; update Scope (done 2026-12-20).
+1. Check the older seasons before building on them: 34 regular-season matches each in
+   ASA and FBref, lineups parse, FBref team name, formation per season (the regular
+   counts come from 2026), and ASA game-level xG. Stop on any contradiction.
+2. Ingest: loop over `SEASONS`; one folder per season (`data/raw/asa/season=2026/...`) so
+   DuckDB's hive partitioning supplies the `season` column. Re-ingest 2026 into the new
+   layout, then remove the old flat files. Add game-level xG.
+3. Warehouse: `season` through staging and marts. `dim_match.match_number` restarts at 1
+   each season. New mart `player_season` (player_id, season, primary_position,
+   position_group, position_group_fine); `dim_player` keeps only stable fields.
+4. Manual data: roster stints for 2024–2025 (`season` column added to the CSV), new ID
+   overrides, official standings per season in `config.py`.
+5. Tests: parametrize every check by season. Regression test: 2026 marts unchanged
+   from v1.0.
+6. Analysis code: season-aware grid; regulars and pools per season; within-season
+   pooling; bootstrap resampling matches within each season. Running 2026 alone must
+   reproduce the v1.0 README (e.g. Cristian Roldan 0.92 [0.17, 1.61]).
+7. Analyses: per-season runs and year-to-year persistence; within-season pooled
+   headline numbers; xG difference as an outcome; then ridge plus-minus.
 ### Stretch goals
 - On-pitch plus-minus using goal times and substitution times (minute-level)
 - Ridge-regression adjusted plus-minus (all players entered at once)

@@ -4,6 +4,10 @@ from pathlib import Path
 
 # --- Scope -------------------------------------------------------------------
 SEASON: int = 2026
+# Phase 6 (decided 2026-12-20): the seasons the pipeline ingests and models. Results are
+# compared within a season, never across (see CLAUDE.md, Scope). SEASON above stays the
+# single season of the v1.0 analysis until the marts and analysis code are season-aware.
+SEASONS: tuple[int, ...] = (2024, 2025, 2026)
 # Used only if the sources have not fully processed SEASON. Switching is a manual
 # decision (change SEASON and note it in the README), never an automatic fallback,
 # so results can't silently describe the wrong year.
@@ -91,6 +95,21 @@ SQL_DIR: Path = PROJECT_ROOT / "src" / "sql"
 FIGURES_DIR: Path = PROJECT_ROOT / "outputs" / "figures"
 TABLES_DIR: Path = PROJECT_ROOT / "outputs" / "tables"
 
-FBREF_LEAGUE: str = "USA-Major League Soccer"   # key in soccerdata/config/league_dict.json
+
+
+def season_dir(base: Path, season: int) -> Path:
+    """Folder for one season's raw files, e.g. data/raw/asa/season=2026.
+
+    The "season=2026" form is hive partitioning: DuckDB reads the folder name back as
+    a `season` column, so no ingest code has to add one.
+    """
+    return base / f"season={season}"
+
+
+# ASA's API can be slow (2026-12-20: 19 s for the team list); the client's default
+# 30 s timeout then fails on season-sized queries.
+ASA_REQUEST_TIMEOUT: int = 120
+
+FBREF_LEAGUE: str ="USA-Major League Soccer"   # key in soccerdata/config/league_dict.json
 FBREF_TEAM_NAME: str = "Seattle Sounders"        # FBref's spelling differs from ASA's
 SOCCERDATA_DIR: Path = PROJECT_ROOT / "soccerdata"
