@@ -14,15 +14,17 @@ SEASONS: tuple[int, ...] = (2024, 2025, 2026)
 FALLBACK_SEASON: int = 2025
 TEAM_NAME: str = "Seattle Sounders FC"
 LEAGUE: str = "mls"
-# MLS regular-season matches per team; used as a completeness check.
+# MLS regular-season matches per team, every season; used as a completeness check.
 EXPECTED_MATCHES: int = 34
-# Official 2026 final standings, from OUTSIDE our sources, so the tests can catch an
-# error in ASA or in our own SQL. 8th in the West, 12W 10D 12L.
-# Sources (checked 2026-12-02): https://en.wikipedia.org/wiki/2026_Seattle_Sounders_FC_season
-# and https://www.squawka.com/us/mls-standings-2026/
-OFFICIAL_SEASON_POINTS: int = 46
-OFFICIAL_GOALS_FOR: int = 44
-OFFICIAL_GOALS_AGAINST: int = 46
+# Official final standings per season, from OUTSIDE our sources, so the tests can catch
+# an error in ASA or in our own SQL. A season in SEASONS without an entry here fails
+# the standings test until it is researched.
+# 2026: 8th in the West, 12W 10D 12L. Sources (checked 2026-12-02):
+#   https://en.wikipedia.org/wiki/2026_Seattle_Sounders_FC_season
+#   https://www.squawka.com/us/mls-standings-2026/
+OFFICIAL_STANDINGS: dict[int, dict[str, int]] = {
+    2026: {"points": 46, "goals_for": 44, "goals_against": 46},
+}
 
 # --- "Played" definitions ----------------------------------------------------
 # Primary: starting is the manager's choice before kickoff, so it cannot be affected
