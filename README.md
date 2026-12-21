@@ -5,11 +5,43 @@ This project compares the team's **points per game (PPG)** in matches each playe
 with the matches they did not start, and with the results of the "replacement-level"
 players who took their place.
 
-**Short answer:** Cristian Roldan and Danny Musovski stand out. With either one in the
-starting lineup, Seattle took about 0.9 more points per game than without them, and both
-have 90% intervals clear of zero. Alex Roldan and Jackson Ragen point the same way but
-with wider uncertainty. For most of the squad the data cannot tell a real effect from
-noise, and the write-up below explains why.
+## Key takeaways
+
+**About the 2026 Sounders**
+
+1. **Cristian Roldan and Danny Musovski were the players results depended on most.**
+   With either one starting, Seattle took about 0.9 more points per game than without
+   them, and both 90% intervals are clear of zero. They stay near the top in every
+   sensitivity run. They are also the one pair that looks like a partnership: with both
+   starting, Seattle took 2.71 PPG (7 matches).
+2. **The Roldans' combined absences were costly mainly because of how often they
+   overlapped.** With both Roldans out, Seattle took 0.57 PPG, against 1.68 with both
+   starting. They were out together in 7 matches, about twice what chance would give.
+   Their individual effects roughly add up, with no special pair effect.
+3. **Venue mattered as much as any player.** Seattle took 1.65 PPG at home and 1.06 away.
+   Away from home, PPG stayed between 1.00 and 1.33 however many regulars were missing.
+4. **Seattle never had a settled XI.** Not one match featured all 10 outfield regulars;
+   most were missing 3 or 4. Results did not fall steadily as more regulars were out.
+5. **For most of the squad, results don't separate players from their replacements.**
+   Most midfielders' and defenders' values above replacement are within ±0.3 PPG of zero.
+
+**About the method**
+
+6. **Simple on/off numbers mislead in recognizable ways:** absences in one block
+   (Rothrock), players who replace each other (Musovski and Joveljić), players who miss
+   the same matches (the Roldans), and few absences with uniform results (Joveljić:
+   3 misses, all wins). Each case is identified below.
+7. **The rankings are robust; the exact values are not.** Across every alternative setup
+   the player order barely changes (rank correlations 0.82–1.00), while individual values
+   move by up to 0.5 PPG. "X mattered more than Y" is a safer claim than "X was worth +0.9".
+8. **Going further needs a different model, not more ways of cutting the same data.**
+   Pair tables on 34 matches mostly reproduce each player's overall on/off. Separating
+   players who play or miss together needs more seasons or a model that estimates all
+   players at once (see Next steps).
+
+All figures describe one season (34 matches). They are associations, not causal effects.
+The shared-absence analysis (takeaways 1–4) is in
+`analysis/notebooks/06_shared_absences.ipynb`.
 
 ---
 
