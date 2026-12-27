@@ -4,21 +4,35 @@ from pathlib import Path
 
 # --- Scope -------------------------------------------------------------------
 SEASON: int = 2026
+# Phase 6 (decided 2026-12-20): the seasons the pipeline ingests and models. Results are
+# compared within a season, never across (see CLAUDE.md, Scope). SEASON above stays the
+# single season of the v1.0 analysis until the marts and analysis code are season-aware.
+SEASONS: tuple[int, ...] = (2024, 2025, 2026)
 # Used only if the sources have not fully processed SEASON. Switching is a manual
 # decision (change SEASON and note it in the README), never an automatic fallback,
 # so results can't silently describe the wrong year.
 FALLBACK_SEASON: int = 2025
 TEAM_NAME: str = "Seattle Sounders FC"
 LEAGUE: str = "mls"
-# MLS regular-season matches per team; used as a completeness check.
+# MLS regular-season matches per team, every season; used as a completeness check.
 EXPECTED_MATCHES: int = 34
-# Official 2026 final standings, from OUTSIDE our sources, so the tests can catch an
-# error in ASA or in our own SQL. 8th in the West, 12W 10D 12L.
-# Sources (checked 2026-12-02): https://en.wikipedia.org/wiki/2026_Seattle_Sounders_FC_season
-# and https://www.squawka.com/us/mls-standings-2026/
-OFFICIAL_SEASON_POINTS: int = 46
-OFFICIAL_GOALS_FOR: int = 44
-OFFICIAL_GOALS_AGAINST: int = 46
+# Official final standings per season, from OUTSIDE our sources, so the tests can catch
+# an error in ASA or in our own SQL. A season in SEASONS without an entry here fails
+# the standings test until it is researched.
+# 2024: 4th in the West, 16W 9D 9L. Sources (checked 2026-12-20): FBref club history
+#   (https://aws.fbref.com/en/squads/6218ebd4/history/Seattle-Sounders-FC-Stats-and-History)
+#   and the club's Decision Day recap (league's best defence, 35 GA).
+# 2025: 5th in the West, 15W 10D 9L. Sources (checked 2026-12-20): club season-end recap
+#   (55 points), Sounder at Heart (58 goals). Goals against is INDIRECT: Spotrac says 13
+#   more than 2024 (35 + 13 = 48); no standings table was readable.
+# 2026: 8th in the West, 12W 10D 12L. Sources (checked 2026-12-02):
+#   https://en.wikipedia.org/wiki/2026_Seattle_Sounders_FC_season
+#   https://www.squawka.com/us/mls-standings-2026/
+OFFICIAL_STANDINGS: dict[int, dict[str, int]] = {
+    2024: {"points": 57, "goals_for": 51, "goals_against": 35},
+    2025: {"points": 55, "goals_for": 58, "goals_against": 48},
+    2026: {"points": 46, "goals_for": 44, "goals_against": 46},
+}
 
 # --- "Played" definitions ----------------------------------------------------
 # Primary: starting is the manager's choice before kickoff, so it cannot be affected
@@ -91,6 +105,21 @@ SQL_DIR: Path = PROJECT_ROOT / "src" / "sql"
 FIGURES_DIR: Path = PROJECT_ROOT / "outputs" / "figures"
 TABLES_DIR: Path = PROJECT_ROOT / "outputs" / "tables"
 
-FBREF_LEAGUE: str = "USA-Major League Soccer"   # key in soccerdata/config/league_dict.json
+
+
+def season_dir(base: Path, season: int) -> Path:
+    """Folder for one season's raw files, e.g. data/raw/asa/season=2026.
+
+    The "season=2026" form is hive partitioning: DuckDB reads the folder name back as
+    a `season` column, so no ingest code has to add one.
+    """
+    return base / f"season={season}"
+
+
+# ASA's API can be slow (2026-12-20: 19 s for the team list); the client's default
+# 30 s timeout then fails on season-sized queries.
+ASA_REQUEST_TIMEOUT: int = 120
+
+FBREF_LEAGUE: str ="USA-Major League Soccer"   # key in soccerdata/config/league_dict.json
 FBREF_TEAM_NAME: str = "Seattle Sounders"        # FBref's spelling differs from ASA's
 SOCCERDATA_DIR: Path = PROJECT_ROOT / "soccerdata"

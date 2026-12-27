@@ -19,6 +19,11 @@ models, tests, analysis, write-up) matters as much as the final numbers.
 - **Team:** Seattle Sounders FC
 - **Season:** 2026 MLS regular season (34 matches, ended Nov 7, 2026). If the data
   source has not fully processed 2026, fall back to 2025 and note it in the README.
+  v1.0 (git tag `v1.0-2026`) is the single-season analysis.
+- **Seasons, Phase 6 (decided 2026-12-20):** 2024, 2025 and 2026. Results are compared
+  *within* a season, never across: regulars, replacement pools and on/off are computed
+  per season, then combined. Why: pooling all matches as one lump would let differences
+  in team strength between seasons pass as player effects.
 - **Competitions:** MLS regular season only. No playoffs, Leagues Cup, CCC or US Open Cup.
 - **Absence reasons:** out of scope. A player either played or did not.
 ## Tech stack
@@ -134,6 +139,32 @@ matches and left-joining appearances.
     groups with 1–2 replacement players and under 10 appearances.
 - **Secondary outcome:** repeat both metrics using goal difference per match instead of
   points. Report whether the rankings broadly agree.
+- **Phase 6 decisions (agreed 2026-12-20 to 2026-12-26):**
+  - Pooling across seasons: weighted mean of per-season values. On/off weight =
+    n_played·n_missed/(n_played+n_missed) (inverse variance of a difference of two
+    means); above-replacement weight = n_played. A season with a NaN value gets weight 0.
+    Code: `results_by_season`, `pool_seasons`, `weighted_pool` in `analysis/metrics.py`.
+  - Bootstrap: matches resampled *within* each season, seed `RANDOM_SEED + season` (one
+    shared seed would tie the seasons' draws together). Each resample is pooled with the
+    real seasons' fixed weights, as regulars are fixed. `attach_intervals` blanks an
+    interval whose point estimate is NaN (GK above replacement). Code: `bootstrap_by_season`,
+    `pool_bootstrap` in `analysis/uncertainty.py`.
+  - Outcomes: points stays primary (the original question); xPoints is the less noisy
+    check (SD 0.71 vs 1.30 per match). xGD was checked and set aside (see Data findings).
+  - **Ridge plus-minus** (`09_ridge_plus_minus.ipynb`): one row per match, outcome
+    xPoints; a 0/1 column per starter (penalized); season dummies (no global intercept),
+    home and opponent strength as unpenalized controls. numpy closed form (scikit-learn
+    isn't installed). λ chosen by leave-one-match-out CV against a season + home (+
+    opponent) baseline; λ = 20 (flat minimum 20–50). A permutation test (lineups shuffled
+    within season, best λ re-searched each time) checks the gain over the baseline.
+    Effects read as xPoints vs an average starter, shrunk toward 0: report order and
+    direction, not exact sizes. Figures show outfield players with 10+ starts.
+  - On points no λ beats the baseline, so ridge is reported on xPoints only.
+  - **Opponent strength** (decided 2026-12-26): the opponent's season xGD per game from
+    ASA league-wide game xG, excluding its games against Seattle (those depend partly on
+    Seattle's lineup). `staging.stg_team_strength` → `dim_match.opponent_xgd_pg`.
+    Season-long, so form and mid-season changes are ignored. It barely moved the player
+    effects: Seattle's schedule was balanced across players' starts.
 ## Statistical caveats (must appear in the write-up)
  
 - Small samples: report n_played and n_missed for every player. Flag players with
@@ -143,7 +174,8 @@ matches and left-joining appearances.
 - Collinearity: players who usually play together or miss the same matches get credited
   with the same effect. Report pairwise co-appearance rates for the top players.
 - Selection: absences are not random (rotation, home/away, opponent strength). Check
-  the home/away split of each player's absences.
+  the home/away split of each player's absences. (Phase 6: ridge controls for home and
+  opponent strength; on/off still doesn't.)
 - Goalkeepers are reported separately.
 - These are descriptive associations, not causal effects.
 ## Data findings (verified in Phase 1 exploration)
@@ -202,6 +234,43 @@ Checked in `analysis/notebooks/01_explore_asa.ipynb` against the 2026 data.
   Decide which source defines minutes before applying the >= 45 threshold.
 - 2026 Seattle: 35 games (34 "Regular Season" + 1 "Wild Card Round"). 14–17 players
   per game, the same as ASA.
+
+## Data findings: 2024–2025 (verified in Phase 6, `07_explore_seasons.ipynb`)
+
+- ASA: 34 regular-season games per season (plus playoffs: 4 in 2024, 3 in 2025, 1 in
+  2026), all `FullTime`. 13–17 players per game (13 = only two subs used).
+- FBref: same team name ("Seattle Sounders") every season; 34 "Regular Season" games with
+  match reports; lineups have the same columns and 11 starters. Playoff round names vary
+  by season ("Round One", "Wild Card Round"); staging keeps only "Regular Season".
+- ASA game xG (`get_game_xgoals`): one row per game, no team filter (query by game_id).
+  Home/away columns only: staging turns them into for/against, as for goals.
+  `home_xpoints`/`away_xpoints` are expected points; **xPoints per game is the xG outcome**
+  (decided 2026-12-20) because it is on the same scale as PPG. xGD as the outcome was
+  checked and set aside (2026-12-26): it correlates 0.98 with xPoints per match and gives
+  the same ridge rankings (0.95), so results stay in points; no xG for/against breakdown. `team_xgoals` and
+  `player_xgoals` differ slightly; check ASA's definitions before using either.
+- ASA's API can be slow: the client's 30 s timeout failed on 2026-12-20, so ingest uses
+  `config.ASA_REQUEST_TIMEOUT` (120 s).
+- Re-ingested 2026 ASA files match the v1.0 files exactly, apart from column order.
+- After the Phase 6 rebuild, every 2026 mart row matches v1.0 (matches, 535 appearances,
+  stints, positions, names).
+- New name mismatches (overrides added, each confirmed by identical games played):
+  João Paulo / João Paulo Mior, Nathan / Nathan Cardoso, Josh / Joshua Atencio.
+- **Suspended match, 2024-04-30 at Philadelphia:** the completion of the Mar 9 match
+  suspended by rain. Xavier Arreaga, traded Apr 23, is still in both sources: ASA gives
+  him 6 minutes, FBref lists him on the bench with 0 minutes and no position. (An earlier
+  guess, a stoppage-time sub, was wrong.) ASA defines appearances, so he counts as
+  appearing; he didn't start, so the primary metric is unaffected. The tests allow an
+  appearance with 0 FBref minutes and no position for this reason.
+- Point totals from ASA match the official standings: 2024 57 (51 GF, 35 GA),
+  2025 55 (58 GF, 48 GA; GA confirmed only indirectly, see config.py).
+- Roster stints for 2024–2025 researched 2026-12-20 (20 rows, sources in the CSV).
+  Defiance players who later signed start their stint at the first squad (Minoungou
+  2024, De Rosario 2025), following Kingston 2026.
+- **Open question (v1.0):** Antino Lopez signed a first-team contract on 2026-03-17
+  (https://www.sounderatheart.com/2026/03/antino-lopez-signs-first-team-contract/), but
+  the 2026 CSV row gives him the full season. Changing it would change v1.0 results;
+  undecided.
 
 ## Build steps
  
@@ -266,10 +335,39 @@ Work through these phases in order. Finish and verify each phase before starting
    small-sample players visually flagged. One plot per metric.
 2. Summary table CSV in `outputs/tables/`.
 3. README write-up: question, data sources, method, results, caveats, next steps.
+### Phase 6: Multiple seasons (2024–2026)
+Division of work: Claude writes the mechanical parts (folder layout, loops, test
+parametrization); the user writes the SQL logic and the analysis.
+0. Branch `multi-season`; update Scope (done 2026-12-20).
+1. Check the older seasons before building on them: 34 regular-season matches each in
+   ASA and FBref, lineups parse, FBref team name, formation per season (the regular
+   counts come from 2026), and ASA game-level xG. Stop on any contradiction.
+2. Ingest: loop over `SEASONS`; one folder per season (`data/raw/asa/season=2026/...`) so
+   DuckDB's hive partitioning supplies the `season` column. Re-ingest 2026 into the new
+   layout, then remove the old flat files. Add game-level xG.
+3. Warehouse: `season` through staging and marts. `dim_match.match_number` restarts at 1
+   each season. New mart `player_season` (player_id, season, primary_position,
+   position_group, position_group_fine); `dim_player` keeps only stable fields.
+4. Manual data: roster stints for 2024–2025 (`season` column added to the CSV), new ID
+   overrides, official standings per season in `config.py`.
+5. Tests: parametrize every check by season. Regression test: 2026 marts unchanged
+   from v1.0.
+6. Analysis code: season-aware grid; regulars and pools per season; within-season
+   pooling; bootstrap resampling matches within each season. Running 2026 alone must
+   reproduce the v1.0 README (e.g. Cristian Roldan 0.92 [0.17, 1.61]). (Done 2026-12-20,
+   reproduction verified.)
+7. Analyses: per-season runs and year-to-year persistence; within-season pooled
+   headline numbers; xPoints as an outcome (xGD set aside); then ridge plus-minus with
+   opponent strength. (Done 2026-12-26: notebooks 08 and 09, figures
+   `ridge_xpoints.png` and `onoff_vs_ridge_xpoints.png`.)
+8. README multi-season section, then merge `multi-season` into `main`.
 ### Stretch goals
 - On-pitch plus-minus using goal times and substitution times (minute-level)
-- Ridge-regression adjusted plus-minus (all players entered at once)
-- Opponent-strength adjustment
+- ~~Ridge-regression adjusted plus-minus~~ (done in Phase 6)
+- ~~Opponent-strength adjustment~~ (done in Phase 6, as a ridge control)
+- Replacement as one pooled ridge column (players under ~10 starts), so each regular's
+  coefficient reads as value above replacement with teammates held fixed
+- League-wide ridge on xPoints (all MLS teams), compared with ASA's Goals Added
 - Migrate the SQL layer to dbt-duckdb
 ## Conventions
  

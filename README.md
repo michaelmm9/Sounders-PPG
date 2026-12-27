@@ -5,7 +5,13 @@ This project compares the team's **points per game (PPG)** in matches each playe
 with the matches they did not start, and with the results of the "replacement-level"
 players who took their place.
 
-## Key takeaways
+> **Three seasons (2024–2026):** section 8 repeats the analysis over 102 matches and adds
+> expected points (xPoints) and ridge-regression plus-minus. Its headline: points can't
+> separate players at this sample size; xPoints can, modestly, and the 2026 numbers below
+> shrink considerably. Sections 1–7 describe the original single-season analysis
+> (git tag `v1.0-2026`).
+
+## Key takeaways (2026)
 
 **About the 2026 Sounders**
 
@@ -91,9 +97,11 @@ FBref ───┘                         └─ marts ──► analysis (pand
   830 player-match rows).
 - **Hand-made decisions** (roster dates, ID fixes, position groups) live in `data/manual/`
   with a source and a reason for each row; thresholds live in `config.py` with theirs.
-- **Tests:** 30 data-quality checks in `tests/test_data_quality.py`. Examples: exactly 34
-  matches, exactly 11 starters per match, points consistent with the score, the season
-  total equal to the official standings (46), no appearance outside a roster stint.
+- **Tests:** 57 data-quality checks in `tests/test_data_quality.py`, most of them run once
+  per season. Examples: exactly 34 matches, exactly 11 starters per match, points
+  consistent with the score, the season total equal to the official standings, no
+  appearance outside a roster stint, and a regression check that the 2026 marts are
+  unchanged from v1.0.
 
 ### Reproduce
 
@@ -107,10 +115,11 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest              # data-quality tests
 ```
 
-Then run `analysis/notebooks/05_outputs.ipynb` top to bottom to regenerate the figures
-and `outputs/tables/player_ppg_summary.csv`. Exploration and every sensitivity run are in
-`04_analysis.ipynb`; the reusable code is in `analysis/metrics.py` and
-`analysis/uncertainty.py`.
+The multi-season analysis (section 8) is in `analysis/notebooks/08_multi_season.ipynb`
+and `09_ridge_plus_minus.ipynb`; the reusable code is in `analysis/metrics.py` and
+`analysis/uncertainty.py`. The single-season notebooks (`04_analysis`, `05_outputs`)
+were written before the warehouse held several seasons: to regenerate the 2026 figures
+and `outputs/tables/player_ppg_summary.csv`, check out the tag `v1.0-2026`.
 
 ## 4. Method
 
@@ -230,3 +239,129 @@ splitting one position for half a season.
   no replacement pool. He is reported separately.
 - **Descriptive, not causal.** These are associations between lineups and results in one
   season, not estimates of what would happen if a player were removed.
+
+---
+
+## 8. Three seasons (2024–2026)
+
+The single-season results rest on 34 matches. This section asks which of them hold up
+over three seasons (102 matches, 47 players), and adds a model that estimates all
+players at once.
+
+### What changed in the method
+
+- **Seasons are compared within, never across.** Regulars, replacement pools and on/off
+  are computed per season, then combined. Pooling all 102 matches as one lump would let
+  differences in team strength between seasons pass as player effects (Seattle took 57,
+  55 and 46 points).
+- **Pooling.** A player's three-season value is a weighted mean of his per-season values.
+  The on/off weight is n_started·n_not/(n_started + n_not), so a season counts for a lot
+  only when *both* sides have many matches.
+- **Bootstrap within seasons.** Each resample draws 34 matches from each season
+  separately, then pools them with the same weights.
+- **A second outcome: expected points (xPoints).** ASA's xPoints are the points a team's
+  chances deserved, given the quality of the shots both teams took. They are on the same
+  scale as points but far less noisy (standard deviation per match 0.71, against 1.30
+  for points), because a match's points turn on a few finishes.
+- **Ridge-regression plus-minus.** One regression over all 102 matches:
+  *xPoints = season level + home + opponent strength + the 11 starters' effects*.
+  Each player is estimated with his teammates held fixed, so a weak rotated lineup's
+  result is shared among the players actually in it. The ridge penalty shrinks every
+  effect toward zero, which makes 43 player effects estimable from 102 matches but
+  understates them: read the order and direction, not the exact size. The penalty
+  strength is chosen by leave-one-match-out cross-validation.
+- **Opponent strength** is each opponent's expected goal difference per game that
+  season, from its matches against teams other than Seattle (ASA data for every MLS
+  game).
+
+### Points: no detectable player effects
+
+| Check | Result |
+|---|---|
+| Pooled on/off, intervals excluding 0 | 3 of 34 players, about what chance alone gives (3.4) |
+| Cristian Roldan | +0.92 in 2026 → **+0.37** [−0.24, +1.02] pooled |
+| Paul Rothrock | −0.80 in 2026 → **−0.05** pooled |
+| Does a season's on/off predict the next? (rank correlation) | −0.63 (2024→25), −0.03 (2025→26) |
+| Ridge: do lineups predict points better than season + home? | No, at any penalty strength |
+
+With 102 matches, points are too noisy to separate one player from another. The 2026
+headlines were mostly a strong single season: pooled with 2024 and 2025 they shrink
+toward zero, and a player's on/off in one season says nothing about the next.
+
+### xPoints: a modest, real signal
+
+| Check | Points | xPoints |
+|---|---|---|
+| Intervals excluding 0 (pooled on/off) | 3 of 34 | 5 of 34 |
+| Interval width (Cristian Roldan) | 1.26 | 0.64 |
+| Season-to-season rank correlation | −0.63, −0.03 | +0.10, +0.22 |
+| Ridge prediction error vs season + home + opponent baseline | no improvement | **5.1% lower** |
+| Permutation test (lineups shuffled within season) | — | p = 0.044 |
+
+Lineups carry real information about the chances Seattle creates and concedes, but not
+much: the gain is modest and only just clears chance.
+
+**Ridge plus-minus on xPoints** (controls: season, home, opponent strength):
+
+![Ridge plus-minus on xPoints](outputs/figures/ridge_xpoints.png)
+
+| Player | Starts | Ridge effect [90%] | P(>0) |
+|---|---|---|---|
+| Alex Roldan | 74 | **+0.18** [+0.07, +0.26] | 100% |
+| Cristian Roldan | 85 | **+0.13** [+0.03, +0.20] | 99% |
+| Yeimar Gómez Andrade | 57 | **+0.12** [+0.03, +0.20] | 99% |
+| Snyder Brunell | 22 | +0.09 [+0.00, +0.15] | 95% |
+| Albert Rusnák | 79 | −0.09 [−0.17, +0.01] | 8% |
+| Jon Bell | 18 | **−0.22** [−0.28, −0.12] | 0% |
+
+Effects are expected points per match relative to an average starter. P(>0) is the share
+of 2,000 bootstrap resamples in which the effect is positive.
+
+**From on/off to ridge.** On/off credits each player with everything that differs
+between his starts and his absences. Ridge shares that credit across the lineup, so
+every estimate moves toward zero, most for players whose starts and absences coincided
+with other lineup changes:
+
+![On/off vs ridge](outputs/figures/onoff_vs_ridge_xpoints.png)
+
+### What holds up
+
+1. **Alex Roldan is the most robust result in the project.** He is clearly positive on
+   xPoints under every method: pooled on/off, pooled above replacement and ridge.
+2. **Cristian Roldan and Yeimar Gómez Andrade are also clearly positive on xPoints.**
+   Cristian's on/off overstates him (+0.47); ridge gives him +0.13 once his teammates are
+   held fixed.
+3. **Most regulars can't be told apart from an average starter.** Their ridge effects sit
+   within ±0.05, with intervals spanning zero.
+4. **Several attackers look good on points but average on xPoints** (Musovski, Pedro de
+   la Vega, Jordan Morris). Seattle scored more than its chances deserved when they
+   started. That is finishing skill or luck, and this data can't tell which.
+5. **Lineup, venue and opponent together explain only about a third of the match-to-match
+   variation in xPoints.** The lineup's share is about the size of home advantage
+   (+0.42 xPoints at home); opponent strength is worth about 0.29 xPoints per goal of
+   opponent xG difference per game.
+
+### Two results to read carefully
+
+- **Jon Bell (−0.22)** is the strongest negative estimate, and it survives teammates,
+  venue and opponent strength (his starts came against average opponents). Six of his
+  18 starts were midweek matches. This data can't say what lies behind it: a tactical
+  role, the setup around him, or chance in 18 starts. It is a pattern, not a verdict.
+- **Albert Rusnák (−0.09)** is not distinguishable from zero. He started 79 of 102
+  matches, so the estimate rests on 23 non-starts, 15 of which he played as a
+  substitute. Two of his three seasons show no difference; the negative comes from a
+  strong late-2025 attacking run in which Seattle lined up with more strikers. Lineup
+  metrics measure how the team did with and without a player, not his individual
+  output.
+
+### Caveats for this section
+
+- **Associations, not causal effects**, as in section 7.
+- **Ridge effects are shrunk**, so the true effects are probably larger than shown; the
+  order is more reliable than the size.
+- **Above replacement** was pooled too (`08_multi_season.ipynb`) but adds little beyond
+  on/off and ridge: it holds neither teammates nor opponents fixed.
+- **Goalkeepers** are left off the figures: their effects are relative only to the other
+  goalkeeper.
+- **xG difference** as an outcome was also checked: it correlates 0.98 with xPoints per
+  match and gives the same ridge order, so results stay in points.

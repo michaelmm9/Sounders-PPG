@@ -1,11 +1,23 @@
-"""Pull Seattle's games, player-game stats, teams and players from ASA into data/raw/asa/.
+"""Pull Seattle's games, player-game stats, game xG, teams and players from ASA.
 
 Run from the project root:
     .\.venv\Scripts\python.exe -m src.ingest.asa
 
+Layout (one folder per season, see config.season_dir):
+    data/raw/asa/teams.parquet                     all MLS teams (not season-specific)
+    data/raw/asa/players.parquet                   every player who played for Seattle
+    data/raw/asa/season=2026/games.parquet         Seattle's games, incl. playoffs
+    data/raw/asa/season=2026/player_games.parquet  one row per player per game
+    data/raw/asa/season=2026/game_xgoals.parquet   one row per game: xG and xPoints
+    data/raw/asa/season=2026/league_games.parquet         every MLS game, incl. playoffs
+    data/raw/asa/season=2026/league_game_xgoals.parquet   xG for every MLS game
+
+The league_* files exist for opponent strength (each opponent's xG difference per game
+in its other matches). Seattle's own files stay separate so the v1.0 marts don't change.
+
 Re-running replaces each file instead of appending, so it never duplicates data (idempotent).
 No filtering happens here: raw files are an untouched copy of the source, and the
-staging SQL decides what to keep (e.g. dropping the playoff game).
+staging SQL decides what to keep (e.g. dropping playoff games).
 """
 
 from pathlib import Path
@@ -44,6 +56,45 @@ def fetch_player_games(
     return player_games.to_pandas()
 
 
+def fetch_game_xgoals(asa: AmericanSoccerAnalysis, game_ids: list[str]) -> pd.DataFrame:
+    """One row per game: xG and expected points (xPoints) for home and away.
+
+    get_game_xgoals has no team filter, so we ask for Seattle's game IDs. Fail if any
+    game is missing or duplicated, since every game needs exactly one xG row.
+    """
+    xg = asa.get_game_xgoals(leagues=config.LEAGUE, game_ids=game_ids).to_pandas()
+    if sorted(xg["game_id"]) != sorted(game_ids):
+        missing = set(game_ids) - set(xg["game_id"])
+        raise ValueError(
+            f"Expected one xG row per game ({len(game_ids)}), got {len(xg)}. Missing: {sorted(missing)}"
+        )
+    return xg
+
+
+def fetch_league_games(asa: AmericanSoccerAnalysis, season: int) -> pd.DataFrame:
+    """Every MLS game in the season (all teams, playoffs included)."""
+    return asa.get_games(leagues=config.LEAGUE, season_name=str(season)).to_pandas()
+
+
+def fetch_league_game_xgoals(
+    asa: AmericanSoccerAnalysis, season: int, game_ids: list[str]
+) -> pd.DataFrame:
+    """xG for every MLS game in the season; fail unless it covers exactly game_ids.
+
+    Filters by season rather than by ID: a list of ~500 IDs would make a very long URL.
+    The coverage check then confirms the two queries describe the same games.
+    """
+    xg = asa.get_game_xgoals(leagues=config.LEAGUE, season_name=str(season)).to_pandas()
+    if xg["game_id"].duplicated().any() or set(xg["game_id"]) != set(game_ids):
+        missing = set(game_ids) - set(xg["game_id"])
+        extra = set(xg["game_id"]) - set(game_ids)
+        raise ValueError(
+            f"League xG for {season} doesn't match its games: {len(missing)} missing, "
+            f"{len(extra)} extra, {xg['game_id'].duplicated().sum()} duplicated."
+        )
+    return xg
+
+
 def _as_list_of_str(value) -> list[str]:
     """Normalize one season_name value to a list of strings.
 
@@ -69,37 +120,56 @@ def fetch_players(asa: AmericanSoccerAnalysis, player_ids: list[str]) -> pd.Data
     return players
 
 
+def save_tables(tables: dict[str, pd.DataFrame], directory: Path) -> None:
+    """Save each table as <directory>/<name>.parquet and print its row count."""
+    for name, df in tables.items():
+        path = save_parquet(df, directory, name)
+        print(f"  {name:<18} {len(df):>5} rows -> {path.relative_to(config.PROJECT_ROOT)}")
+
+
 def main() -> None:
-    asa = AmericanSoccerAnalysis()
+    asa = AmericanSoccerAnalysis(request_timeout=config.ASA_REQUEST_TIMEOUT)
 
     teams = asa.get_teams(leagues=config.LEAGUE).to_pandas()
     team_id = get_team_id(teams, config.TEAM_NAME)
 
-    games = fetch_games(asa, team_id, config.SEASON)
-    player_games = fetch_player_games(asa, team_id, config.SEASON)
+    all_player_ids: set[str] = set()
+    for season in config.SEASONS:
+        print(f"Season {season}")
+        games = fetch_games(asa, team_id, season)
+        player_games = fetch_player_games(asa, team_id, season)
 
-    # Guard against a season ASA hasn't processed yet. Switching to
-    # FALLBACK_SEASON is a decision for a person (see config.py), not automatic.
-    if games.empty or player_games.empty:
-        raise RuntimeError(
-            f"ASA returned no data for {config.TEAM_NAME} {config.SEASON}. "
-            f"Consider config.FALLBACK_SEASON ({config.FALLBACK_SEASON})."
+        # Guard against a season ASA hasn't processed yet: fail rather than save an
+        # empty season that would quietly drop out of the analysis.
+        if games.empty or player_games.empty:
+            raise RuntimeError(f"ASA returned no data for {config.TEAM_NAME} {season}.")
+
+        game_xgoals = fetch_game_xgoals(asa, games["game_id"].tolist())
+
+        league_games = fetch_league_games(asa, season)
+        league_game_xgoals = fetch_league_game_xgoals(
+            asa, season, league_games["game_id"].tolist()
         )
 
-    # Only the players who appeared for Seattle, not all of MLS.
-    player_ids = sorted(player_games["player_id"].unique())
-    players = fetch_players(asa, player_ids)
+        # Rough check per season: 34 regular-season games plus any playoff games,
+        # 13-17 players per game; about 500 league games (29-30 teams x 34 / 2).
+        save_tables(
+            {
+                "games": games,
+                "player_games": player_games,
+                "game_xgoals": game_xgoals,
+                "league_games": league_games,
+                "league_game_xgoals": league_game_xgoals,
+            },
+            config.season_dir(config.RAW_ASA_DIR, season),
+        )
+        all_player_ids |= set(player_games["player_id"])
 
-    tables = {
-        "teams": teams,
-        "games": games,
-        "player_games": player_games,
-        "players": players,
-    }
-    for name, df in tables.items():
-        path = save_parquet(df, config.RAW_ASA_DIR, name)
-        # Row counts are a quick sanity check: expect 35 games, ~552 player_games.
-        print(f"{name:<13} {len(df):>5} rows -> {path.relative_to(config.PROJECT_ROOT)}")
+    # Only the players who appeared for Seattle (any season), not all of MLS. Player
+    # records and teams don't change by season, so they are saved once, outside the
+    # season folders.
+    players = fetch_players(asa, sorted(all_player_ids))
+    save_tables({"teams": teams, "players": players}, config.RAW_ASA_DIR)
 
 
 if __name__ == "__main__":

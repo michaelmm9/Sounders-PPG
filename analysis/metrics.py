@@ -5,14 +5,25 @@ Everything works on the *eligibility grid*: one row per player per match inside 
 roster stint, whether he played or not (see build_grid). "Did not play" rows are never
 stored in the warehouse; they appear here as grid rows with no appearance.
 
-Typical use:
+Seasons (Phase 6): build_grid returns every season, but pick_regulars and results_for
+are single-season. results_by_season runs them once per season (split-apply-combine),
+so regulars and replacement pools are always chosen within a season; pool_seasons then
+combines the per-season values into one number per player.
+
+Typical use (one season):
     con = duckdb.connect(str(WAREHOUSE_PATH), read_only=True)
     grid = build_grid(con)
-    regulars = pick_regulars(grid)
-    table = results_for(grid, regulars, "started")
+    g = grid[grid["season"] == 2026]
+    table = results_for(g, pick_regulars(g), "started")
+
+Typical use (all seasons):
+    by_season = results_by_season(grid, "started")
+    pooled = pool_seasons(by_season)
 """
 
 from __future__ import annotations
+
+from itertools import combinations
 
 import duckdb
 import numpy as np
@@ -30,31 +41,37 @@ from config import (
 
 # --- Loading -----------------------------------------------------------------
 
-# One row per player per eligible match. A match is eligible when its date falls inside
-# the player's roster stint (BETWEEN works because stint dates are never NULL). The
-# appearance columns are NULL when he didn't play. Ordered so results are reproducible.
+# One row per player per eligible match, all seasons. A match is eligible when it is in
+# the stint's season and its date falls inside the player's roster stint (BETWEEN works
+# because stint dates are never NULL). The appearance columns are NULL when he didn't
+# play. Positions come from player_season (a player's position can change between
+# seasons). Ordered so results are reproducible.
 GRID_SQL = """
     SELECT
-        s.player_id, s.start_date, s.end_date, s.stint_type,
+        s.player_id, s.season, s.start_date, s.end_date, s.stint_type,
         m.match_id, m.match_date, m.match_number, m.home_away, m.opponent,
         m.goals_for, m.goals_against, m.goal_diff, m.result, m.team_points,
+        m.xpoints_for, m.xpoints_against,
         a.started, a.minutes, a.minutes_fbref, a.position_played,
-        p.player_name, p.position_group, p.position_group_fine
+        p.player_name, ps.position_group, ps.position_group_fine
     FROM marts.player_roster_stint AS s
     JOIN marts.dim_match AS m
-      ON m.match_date BETWEEN s.start_date AND s.end_date
+      ON m.season = s.season
+     AND m.match_date BETWEEN s.start_date AND s.end_date
     LEFT JOIN marts.fact_appearance AS a
       ON a.player_id = s.player_id AND a.match_id = m.match_id
     LEFT JOIN marts.dim_player AS p
       ON p.player_id = s.player_id
-    ORDER BY s.player_id, m.match_number
+    LEFT JOIN marts.player_season AS ps
+      ON ps.player_id = s.player_id AND ps.season = s.season
+    ORDER BY s.season, s.player_id, m.match_number
 """
 
-# Each player's most common ASA position, for the fine-split fallback.
+# Each player's most common ASA position per season, for the fine-split fallback.
 ASA_POSITION_SQL = """
-    SELECT player_id, mode(general_position) AS asa_position
+    SELECT player_id, season, mode(general_position) AS asa_position
     FROM staging.stg_asa_player_games
-    GROUP BY player_id
+    GROUP BY player_id, season
 """
 
 
@@ -67,17 +84,21 @@ def build_grid(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     grid = con.sql(GRID_SQL).df()
     asa = con.sql(ASA_POSITION_SQL).df()
 
-    fallback = grid["player_id"].map(
-        asa.set_index("player_id")["asa_position"].map(ASA_TO_FINE_GROUP)
+    # Merge on player AND season. The merge returns a fresh 0..n-1 index, so values are
+    # assigned by position (.to_numpy()), not matched against grid's index.
+    fallback = (
+        grid[["player_id", "season"]]
+        .merge(asa, on=["player_id", "season"], how="left", validate="many_to_one")["asa_position"]
+        .map(ASA_TO_FINE_GROUP)
     )
     is_broad = grid["position_group_fine"].isin(BROAD_FINE_CODES)
-    grid.loc[is_broad, "position_group_fine"] = fallback[is_broad]
+    grid.loc[is_broad, "position_group_fine"] = fallback[is_broad.to_numpy()].to_numpy()
     return grid
 
 
 def load_matches(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Return dim_match in match order (the bootstrap draws from this order)."""
-    return con.sql("SELECT * FROM marts.dim_match ORDER BY match_number").df()
+    """Return dim_match in season and match order (the bootstrap draws from this order)."""
+    return con.sql("SELECT * FROM marts.dim_match ORDER BY season, match_number").df()
 
 
 # --- "Played" ----------------------------------------------------------------
@@ -213,6 +234,118 @@ def results_for(
     table["definition"] = definition
     table["outcome"] = outcome
     return table.rename(columns={"pool_group": group_col})
+
+
+# --- Seasons -----------------------------------------------------------------
+
+# Metrics pooled across seasons, and the weight column each one uses.
+POOLED_METRICS: dict[str, str] = {"PPG_diff": "w_onoff", "ppg_above_repl": "w_repl"}
+
+
+def results_by_season(
+    grid: pd.DataFrame,
+    definition: str = "started",
+    group_col: str = "position_group",
+    regulars_kwargs: dict | None = None,
+    **results_kwargs,
+) -> pd.DataFrame:
+    """results_for once per season, with that season's own regulars; adds season weights.
+
+    regulars_kwargs go to pick_regulars (e.g. counts=REGULARS_PER_POSITION_FINE for the
+    fine split); other keyword arguments (outcome, min_pool) go to results_for.
+    """
+    runs = []
+    for season, g in grid.groupby("season"):
+        regulars = pick_regulars(g, group_col=group_col, **(regulars_kwargs or {}))
+        table = results_for(g, regulars, definition, group_col=group_col, **results_kwargs)
+        table["season"] = season
+        runs.append(table)
+    return add_season_weights(pd.concat(runs, ignore_index=True))
+
+
+def add_season_weights(table: pd.DataFrame) -> pd.DataFrame:
+    """Add each player-season's weight for pooling (see POOLED_METRICS).
+
+    On/off: n_played * n_missed / (n_played + n_missed). The variance of a difference of
+    two means is about s2/n_played + s2/n_missed, and this weight is its inverse (up to
+    s2), so a season counts for a lot only when BOTH sides have many matches.
+    Above replacement: n_played. Its noisy term is the with-PPG; the replacement PPG
+    comes from a pool of at least MIN_REPLACEMENT_POOL appearances.
+    """
+    out = table.copy()
+    out["w_onoff"] = out["n_played"] * out["n_missed"] / (out["n_played"] + out["n_missed"])
+    out["w_repl"] = out["n_played"].astype(float)
+    return out
+
+
+def weighted_pool(table: pd.DataFrame, by: list[str]) -> pd.DataFrame:
+    """Weighted mean of each POOLED_METRICS column over the rows of each `by` group.
+
+    A row whose metric is NaN (no on/off that season, or no estimable replacement pool)
+    gets weight 0 for that metric, so it neither adds to nor dilutes the mean. A group
+    with no weight at all gives NaN.
+    """
+    sums = {}
+    for metric, weight_col in POOLED_METRICS.items():
+        w = table[weight_col].where(table[metric].notna(), 0)
+        sums[f"{metric}_w"] = w
+        sums[f"{metric}_wx"] = w * table[metric].fillna(0)
+    totals = pd.DataFrame(sums).join(table[by]).groupby(by).sum()
+
+    out = pd.DataFrame(index=totals.index)
+    for metric in POOLED_METRICS:
+        w = totals[f"{metric}_w"]
+        out[metric] = (totals[f"{metric}_wx"] / w).where(w > 0)
+        out[f"{metric}_weight"] = w
+    return out.reset_index()
+
+
+def pool_seasons(by_season: pd.DataFrame) -> pd.DataFrame:
+    """One row per player: within-season values pooled across seasons.
+
+    Each season's value is a within-season comparison; pooling only averages them, so
+    differences in team strength between seasons never enter (see CLAUDE.md, Scope).
+    PPG_diff and ppg_above_repl keep their per-season names but are pooled here.
+    """
+    counts = (
+        by_season.groupby(["player_id", "player_name"])
+        .agg(
+            n_seasons=("season", "nunique"),
+            n_played=("n_played", "sum"),
+            n_missed=("n_missed", "sum"),
+        )
+        .reset_index()
+    )
+    out = counts.merge(weighted_pool(by_season, ["player_id"]), on="player_id", validate="one_to_one")
+    out["flag"] = (out["n_played"] < SMALL_SAMPLE_THRESHOLD) | (
+        out["n_missed"] < SMALL_SAMPLE_THRESHOLD
+    )
+    out["definition"] = by_season["definition"].iloc[0]
+    out["outcome"] = by_season["outcome"].iloc[0]
+    return out
+
+
+def persistence(by_season: pd.DataFrame, metric: str = "PPG_diff") -> pd.DataFrame:
+    """Rank correlation of a per-season metric between every pair of seasons.
+
+    Only unflagged player-seasons count. Rank correlation (.rank() then .corr()) equals
+    Spearman without scipy. A real, stable player effect would show up as a positive
+    correlation; pure noise gives about zero.
+    """
+    wide = by_season[~by_season["flag"]].pivot_table(
+        index="player_id", columns="season", values=metric
+    )
+    rows = []
+    for a, b in combinations(sorted(wide.columns), 2):
+        pair = wide[[a, b]].dropna()
+        rows.append(
+            {
+                "seasons": f"{a}->{b}",
+                "n": len(pair),
+                "rank_corr": pair.rank().corr().iloc[0, 1] if len(pair) > 2 else np.nan,
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 # --- Diagnostics -------------------------------------------------------------

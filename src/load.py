@@ -17,13 +17,20 @@ SCHEMAS = ("raw", "staging", "marts")
 
 # raw table name -> source file. Names are prefixed with the source, because the raw
 # schema holds both sources side by side (asa_games and fbref_schedule, etc.).
+#
+# Per-season files use the pattern season=*/<name>.parquet: DuckDB reads every season
+# folder and turns the folder name into a `season` column (hive partitioning).
 RAW_TABLES: dict[str, Path] = {
     "asa_teams": config.RAW_ASA_DIR / "teams.parquet",
-    "asa_games": config.RAW_ASA_DIR / "games.parquet",
-    "asa_player_games": config.RAW_ASA_DIR / "player_games.parquet",
     "asa_players": config.RAW_ASA_DIR / "players.parquet",
-    "fbref_schedule": config.RAW_FBREF_DIR / "schedule.parquet",
-    "fbref_lineups": config.RAW_FBREF_DIR / "lineups.parquet",
+    "asa_games": config.RAW_ASA_DIR / "season=*" / "games.parquet",
+    "asa_player_games": config.RAW_ASA_DIR / "season=*" / "player_games.parquet",
+    "asa_game_xgoals": config.RAW_ASA_DIR / "season=*" / "game_xgoals.parquet",
+    # Every MLS game, for opponent strength (Seattle's own games are the files above).
+    "asa_league_games": config.RAW_ASA_DIR / "season=*" / "league_games.parquet",
+    "asa_league_game_xgoals": config.RAW_ASA_DIR / "season=*" / "league_game_xgoals.parquet",
+    "fbref_schedule": config.RAW_FBREF_DIR / "season=*" / "schedule.parquet",
+    "fbref_lineups": config.RAW_FBREF_DIR / "season=*" / "lineups.parquet",
     # Hand-curated decisions (data/manual/) are loaded into raw too: to the warehouse they
     # are just another input, and staging/marts apply them.
     "manual_position_groups": config.MANUAL_DIR / "position_groups.csv",
@@ -36,6 +43,23 @@ READERS: dict[str, str] = {
     ".parquet": "read_parquet(?)",
     ".csv": "read_csv(?, header=true)",
 }
+# For season=* patterns. union_by_name=true matches columns by name, not position:
+# ASA returned the same columns in a different order on different days.
+PARTITIONED_READER = "read_parquet(?, hive_partitioning=true, union_by_name=true)"
+
+
+def missing_files(path: Path) -> list[Path]:
+    """Files the pattern should cover but that don't exist.
+
+    For a season=* pattern that means one file per season in config.SEASONS, so a
+    season that was never ingested fails loudly instead of silently dropping out.
+    """
+    if "season=*" not in path.parts:
+        return [] if path.exists() else [path]
+    expected = [
+        Path(str(path).replace("season=*", f"season={season}")) for season in config.SEASONS
+    ]
+    return [p for p in expected if not p.exists()]
 
 
 def connect() -> duckdb.DuckDBPyConnection:
@@ -52,10 +76,14 @@ def create_schemas(con: duckdb.DuckDBPyConnection) -> None:
 
 def load_table(con: duckdb.DuckDBPyConnection, table: str, path: Path) -> int:
     """Replace raw.<table> with the contents of a Parquet or CSV file; return its row count."""
-    if not path.exists():
-        raise FileNotFoundError(f"{path} is missing. Run the ingest scripts first.")
+    missing = missing_files(path)
+    if missing:
+        raise FileNotFoundError(f"Missing {[str(p) for p in missing]}. Run the ingest scripts first.")
     # Fail loudly on an unknown file type rather than guessing how to read it.
-    reader = READERS.get(path.suffix.lower())
+    if "season=*" in path.parts:
+        reader = PARTITIONED_READER
+    else:
+        reader = READERS.get(path.suffix.lower())
     if reader is None:
         raise ValueError(f"No reader for {path.suffix!r} files: {path}")
     # SQL parameters (?) can stand in for VALUES, like the file path, but not for
@@ -85,7 +113,7 @@ def main() -> None:
         create_schemas(con)
         for table, path in RAW_TABLES.items():
             n_rows = load_table(con, table, path)
-            print(f"raw.{table:<17} {n_rows:>5} rows")
+            print(f"raw.{table:<26} {n_rows:>5} rows")
         run_sql_dir(con, config.SQL_DIR / "staging")
         run_sql_dir(con, config.SQL_DIR / "marts")
 
