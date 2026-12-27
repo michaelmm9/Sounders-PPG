@@ -51,8 +51,10 @@ EXPECTED_OBJECTS = [
     ("staging", "stg_asa_games"),
     ("staging", "stg_asa_player_games"),
     ("staging", "stg_fbref_lineups"),
+    ("staging", "stg_league_team_games"),
     ("staging", "stg_player_id_map"),
     ("staging", "stg_roster_stints"),
+    ("staging", "stg_team_strength"),
     ("marts", "dim_match"),
     ("marts", "dim_player"),
     ("marts", "fact_appearance"),
@@ -138,6 +140,71 @@ def test_xpoints_present_and_valid(con) -> None:
         """,
     )
     assert bad == [], f"Missing or impossible xPoints: {bad}"
+
+
+@per_season
+def test_league_teams_play_34_games(con, season: int) -> None:
+    # Every team in the league table has a full regular season, with xG for every game.
+    bad = rows(
+        con,
+        """
+        SELECT team_id, count(*) AS n_games, count(xg_for) AS n_with_xg
+        FROM staging.stg_league_team_games
+        WHERE season = ?
+        GROUP BY team_id
+        HAVING count(*) <> ? OR count(xg_for) <> count(*) OR count(xg_against) <> count(*)
+        """,
+        [season, config.EXPECTED_MATCHES],
+    )
+    assert bad == [], f"Teams without a full season of xG in {season}: {bad}"
+
+
+@per_season
+def test_league_xg_sums_balance(con, season: int) -> None:
+    # Every chance one team creates is one its opponent concedes, so across the league
+    # total xG for equals total xG against (before Seattle's games are left out).
+    total_for, total_against = rows(
+        con,
+        "SELECT sum(xg_for), sum(xg_against) FROM staging.stg_league_team_games WHERE season = ?",
+        [season],
+    )[0]
+    assert total_for == pytest.approx(total_against)
+
+
+def test_league_table_agrees_with_seattle_games(con) -> None:
+    # Seattle's rows in the league table must match dim_match (two separate ASA queries).
+    bad = rows(
+        con,
+        """
+        SELECT m.match_id, m.xgoals_for, l.xg_for, m.xgoals_against, l.xg_against
+        FROM marts.dim_match AS m
+        LEFT JOIN staging.stg_league_team_games AS l
+               ON l.game_id = m.match_id
+              AND l.team_id = (SELECT team_id FROM raw.asa_teams
+                               WHERE team_name = 'Seattle Sounders FC')
+        WHERE l.game_id IS NULL
+           OR abs(m.xgoals_for - l.xg_for) > 1e-9
+           OR abs(m.xgoals_against - l.xg_against) > 1e-9
+        """,
+    )
+    assert bad == [], f"League table disagrees with Seattle's games: {bad}"
+
+
+def test_opponent_strength_present(con) -> None:
+    # Every match has an opponent strength, based on most of the opponent's season
+    # (34 games minus its 1-3 games against Seattle).
+    bad = rows(
+        con,
+        """
+        SELECT m.match_id, m.opponent, m.opponent_xgd_pg, s.n_games
+        FROM marts.dim_match AS m
+        LEFT JOIN raw.asa_teams AS t ON t.team_name = m.opponent
+        LEFT JOIN staging.stg_team_strength AS s
+               ON s.season = m.season AND s.team_id = t.team_id
+        WHERE m.opponent_xgd_pg IS NULL OR s.n_games NOT BETWEEN 31 AND 33
+        """,
+    )
+    assert bad == [], f"Missing or thin opponent strength: {bad}"
 
 
 @per_season

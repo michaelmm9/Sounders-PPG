@@ -26,6 +26,9 @@ RAW_TABLES: dict[str, Path] = {
     "asa_games": config.RAW_ASA_DIR / "season=*" / "games.parquet",
     "asa_player_games": config.RAW_ASA_DIR / "season=*" / "player_games.parquet",
     "asa_game_xgoals": config.RAW_ASA_DIR / "season=*" / "game_xgoals.parquet",
+    # Every MLS game, for opponent strength (Seattle's own games are the files above).
+    "asa_league_games": config.RAW_ASA_DIR / "season=*" / "league_games.parquet",
+    "asa_league_game_xgoals": config.RAW_ASA_DIR / "season=*" / "league_game_xgoals.parquet",
     "fbref_schedule": config.RAW_FBREF_DIR / "season=*" / "schedule.parquet",
     "fbref_lineups": config.RAW_FBREF_DIR / "season=*" / "lineups.parquet",
     # Hand-curated decisions (data/manual/) are loaded into raw too: to the warehouse they
@@ -110,7 +113,7 @@ def main() -> None:
         create_schemas(con)
         for table, path in RAW_TABLES.items():
             n_rows = load_table(con, table, path)
-            print(f"raw.{table:<17} {n_rows:>5} rows")
+            print(f"raw.{table:<26} {n_rows:>5} rows")
         run_sql_dir(con, config.SQL_DIR / "staging")
         run_sql_dir(con, config.SQL_DIR / "marts")
 

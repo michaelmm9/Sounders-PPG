@@ -20,7 +20,12 @@ SELECT
     g.xpoints_for,                                -- xG outcome (expected points)
     g.xpoints_against,
     g.xgoals_for,
-    g.xgoals_against
+    g.xgoals_against,
+    -- Opponent strength: the opponent's xG difference per game in that season, from
+    -- its games against teams other than Seattle (see stg_team_strength).
+    s.xgd_per_game AS opponent_xgd_pg
 FROM staging.stg_asa_games AS g
 LEFT JOIN raw.asa_teams AS t ON g.opponent_id = t.team_id
+LEFT JOIN staging.stg_team_strength AS s
+       ON s.season = g.season AND s.team_id = g.opponent_id
 ORDER BY g.match_date;
