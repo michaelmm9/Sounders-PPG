@@ -139,6 +139,32 @@ matches and left-joining appearances.
     groups with 1–2 replacement players and under 10 appearances.
 - **Secondary outcome:** repeat both metrics using goal difference per match instead of
   points. Report whether the rankings broadly agree.
+- **Phase 6 decisions (agreed 2026-12-20 to 2026-12-26):**
+  - Pooling across seasons: weighted mean of per-season values. On/off weight =
+    n_played·n_missed/(n_played+n_missed) (inverse variance of a difference of two
+    means); above-replacement weight = n_played. A season with a NaN value gets weight 0.
+    Code: `results_by_season`, `pool_seasons`, `weighted_pool` in `analysis/metrics.py`.
+  - Bootstrap: matches resampled *within* each season, seed `RANDOM_SEED + season` (one
+    shared seed would tie the seasons' draws together). Each resample is pooled with the
+    real seasons' fixed weights, as regulars are fixed. `attach_intervals` blanks an
+    interval whose point estimate is NaN (GK above replacement). Code: `bootstrap_by_season`,
+    `pool_bootstrap` in `analysis/uncertainty.py`.
+  - Outcomes: points stays primary (the original question); xPoints is the less noisy
+    check (SD 0.71 vs 1.30 per match). xGD was checked and set aside (see Data findings).
+  - **Ridge plus-minus** (`09_ridge_plus_minus.ipynb`): one row per match, outcome
+    xPoints; a 0/1 column per starter (penalized); season dummies (no global intercept),
+    home and opponent strength as unpenalized controls. numpy closed form (scikit-learn
+    isn't installed). λ chosen by leave-one-match-out CV against a season + home (+
+    opponent) baseline; λ = 20 (flat minimum 20–50). A permutation test (lineups shuffled
+    within season, best λ re-searched each time) checks the gain over the baseline.
+    Effects read as xPoints vs an average starter, shrunk toward 0: report order and
+    direction, not exact sizes. Figures show outfield players with 10+ starts.
+  - On points no λ beats the baseline, so ridge is reported on xPoints only.
+  - **Opponent strength** (decided 2026-12-26): the opponent's season xGD per game from
+    ASA league-wide game xG, excluding its games against Seattle (those depend partly on
+    Seattle's lineup). `staging.stg_team_strength` → `dim_match.opponent_xgd_pg`.
+    Season-long, so form and mid-season changes are ignored. It barely moved the player
+    effects: Seattle's schedule was balanced across players' starts.
 ## Statistical caveats (must appear in the write-up)
  
 - Small samples: report n_played and n_missed for every player. Flag players with
@@ -148,7 +174,8 @@ matches and left-joining appearances.
 - Collinearity: players who usually play together or miss the same matches get credited
   with the same effect. Report pairwise co-appearance rates for the top players.
 - Selection: absences are not random (rotation, home/away, opponent strength). Check
-  the home/away split of each player's absences.
+  the home/away split of each player's absences. (Phase 6: ridge controls for home and
+  opponent strength; on/off still doesn't.)
 - Goalkeepers are reported separately.
 - These are descriptive associations, not causal effects.
 ## Data findings (verified in Phase 1 exploration)
@@ -327,13 +354,20 @@ parametrization); the user writes the SQL logic and the analysis.
    from v1.0.
 6. Analysis code: season-aware grid; regulars and pools per season; within-season
    pooling; bootstrap resampling matches within each season. Running 2026 alone must
-   reproduce the v1.0 README (e.g. Cristian Roldan 0.92 [0.17, 1.61]).
+   reproduce the v1.0 README (e.g. Cristian Roldan 0.92 [0.17, 1.61]). (Done 2026-12-20,
+   reproduction verified.)
 7. Analyses: per-season runs and year-to-year persistence; within-season pooled
-   headline numbers; xG difference as an outcome; then ridge plus-minus.
+   headline numbers; xPoints as an outcome (xGD set aside); then ridge plus-minus with
+   opponent strength. (Done 2026-12-26: notebooks 08 and 09, figures
+   `ridge_xpoints.png` and `onoff_vs_ridge_xpoints.png`.)
+8. README multi-season section, then merge `multi-season` into `main`.
 ### Stretch goals
 - On-pitch plus-minus using goal times and substitution times (minute-level)
-- Ridge-regression adjusted plus-minus (all players entered at once)
-- Opponent-strength adjustment
+- ~~Ridge-regression adjusted plus-minus~~ (done in Phase 6)
+- ~~Opponent-strength adjustment~~ (done in Phase 6, as a ridge control)
+- Replacement as one pooled ridge column (players under ~10 starts), so each regular's
+  coefficient reads as value above replacement with teammates held fixed
+- League-wide ridge on xPoints (all MLS teams), compared with ASA's Goals Added
 - Migrate the SQL layer to dbt-duckdb
 ## Conventions
  
