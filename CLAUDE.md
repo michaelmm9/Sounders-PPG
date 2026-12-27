@@ -218,7 +218,9 @@ Checked in `analysis/notebooks/01_explore_asa.ipynb` against the 2026 data.
 - ASA game xG (`get_game_xgoals`): one row per game, no team filter (query by game_id).
   Home/away columns only: staging turns them into for/against, as for goals.
   `home_xpoints`/`away_xpoints` are expected points; **xPoints per game is the xG outcome**
-  (decided 2026-12-20) because it is on the same scale as PPG. `team_xgoals` and
+  (decided 2026-12-20) because it is on the same scale as PPG. xGD as the outcome was
+  checked and set aside (2026-12-26): it correlates 0.98 with xPoints per match and gives
+  the same ridge rankings (0.95), so results stay in points; no xG for/against breakdown. `team_xgoals` and
   `player_xgoals` differ slightly; check ASA's definitions before using either.
 - ASA's API can be slow: the client's 30 s timeout failed on 2026-12-20, so ingest uses
   `config.ASA_REQUEST_TIMEOUT` (120 s).
